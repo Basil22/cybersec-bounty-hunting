@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Anthropic Bug Bounty — Monitor Watcher Run Script
-# Usage: bash run-monitor.sh [target]
-# Example: bash run-monitor.sh anthropic.com
+# Usage: bash run-monitor.sh [root_domain ...]
+# Example: bash run-monitor.sh                    # all roots from scope-domains.txt
+#          bash run-monitor.sh anthropic.com claude.ai
+#
+# Passive monitoring only: Certificate Transparency, NVD CVEs, and DNS diffs.
+# Roots are validated against $OUTPUT_DIR/scope-domains.txt before any request.
 #
 # Environment overrides:
 #   BUGBOUNTY_TARGET_DIR  Output target directory (default: directory containing this script)
 #   BUGBOUNTY_TOOLS_DIR   Tools directory containing path.sh (default: ~/bugbounty/tools)
 #   BUG_BOUNTY_DATE       Run timestamp, YYYY-MM-DD-HHMM (default: now)
+#   SCOPE_DOMAINS_FILE    Scope allowlist file (default: $OUTPUT_DIR/scope-domains.txt)
 #   CVE_KEYWORDS          Space-separated NVD keywords (default: cve_keywords.txt or target label)
 #   CVE_LOOKBACK_DAYS     NVD publication window in days (default: 30)
 #   NVD_REQUEST_DELAY     Seconds between NVD keyword requests (default: 6; 0 disables)
@@ -21,7 +26,6 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET="${1:-anthropic.com}"
 OUTPUT_DIR="${BUGBOUNTY_TARGET_DIR:-$SCRIPT_DIR}"
 DATE="${BUG_BOUNTY_DATE:-$(date +%Y-%m-%d-%H%M)}"
 MONITOR_DIR="$OUTPUT_DIR/monitor"
@@ -34,7 +38,38 @@ if [ -f "$TOOLS_DIR/path.sh" ]; then
 fi
 export PATH="$PATH:$HOME/go/bin:$TOOLS_DIR"
 
+if [ ! -f "$SCRIPT_DIR/scope-guard.sh" ]; then
+    echo "ERROR: shared scope helper not found: $SCRIPT_DIR/scope-guard.sh" >&2
+    exit 1
+fi
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/scope-guard.sh"
+
 export LC_ALL=C
+
+usage() {
+    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+ROOT_ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --) shift; while [ $# -gt 0 ]; do ROOT_ARGS+=("$1"); shift; done; break ;;
+        -*) echo "ERROR: unknown option: $1" >&2; exit 2 ;;
+        *) ROOT_ARGS+=("$1") ;;
+    esac
+    shift
+done
+
+SCOPE_FILE="${SCOPE_DOMAINS_FILE:-$OUTPUT_DIR/scope-domains.txt}"
+scope_load_allowlist "$SCOPE_FILE" || exit 1
+scope_resolve_roots "${ROOT_ARGS[@]}" || exit $?
+ROOTS=("${RESOLVED_ROOTS[@]}")
+TARGET="${ROOTS[0]}"
+for r in "${ROOTS[@]:1}"; do
+    TARGET="$TARGET, $r"
+done
 
 have() { command -v "$1" >/dev/null 2>&1; }
 need() {
@@ -58,6 +93,7 @@ NEW_CT=0
 CVE_COUNT=0
 DNS_CHANGE_COUNT=0
 CT_OK=0
+CT_FAILED_ROOTS=()
 DNS_SKIPPED=0
 
 echo "=== MONITOR WATCHER — $TARGET ==="
@@ -141,20 +177,29 @@ PY
 import_legacy_state
 [ -f "$STATE_DIR/seen_cves.json" ] || printf '[]\n' > "$STATE_DIR/seen_cves.json"
 
-# Step 1: Certificate Transparency Monitoring
+# Step 1: Certificate Transparency Monitoring (all configured roots)
 echo "[1/5] Certificate Transparency check..."
 CT_TEMP="$MONITOR_DIR/ct_latest.txt"
-CT_RAW="$MONITOR_DIR/crt-raw.json"
 CT_FILE="$STATE_DIR/known_subdomains.txt"
 CT_NEW="$MONITOR_DIR/ct_new.txt"
 : > "$CT_TEMP"
 : > "$CT_NEW"
 
-if curl -fsS --max-time 90 --get \
-    --data-urlencode "q=%.$TARGET" \
-    --data-urlencode "output=json" \
-    "https://crt.sh/" -o "$CT_RAW" 2>"$MONITOR_DIR/crt.err"; then
-    if python3 - "$CT_RAW" > "$CT_TEMP" <<'PY'
+CT_VALID_ROOTS=0
+for root in "${ROOTS[@]}"; do
+    if [ "${#ROOTS[@]}" -eq 1 ]; then
+        CT_RAW="$MONITOR_DIR/crt-raw.json"
+        CT_ERR="$MONITOR_DIR/crt.err"
+    else
+        CT_RAW="$MONITOR_DIR/crt-raw-$root.json"
+        CT_ERR="$MONITOR_DIR/crt-$root.err"
+    fi
+    CT_ROOT_TMP=$(mktemp)
+    if curl -fsS --max-time 90 --get \
+        --data-urlencode "q=%.$root" \
+        --data-urlencode "output=json" \
+        "https://crt.sh/" -o "$CT_RAW" 2>"$CT_ERR"; then
+        if python3 - "$CT_RAW" > "$CT_ROOT_TMP" <<'PY'
 import json
 import re
 import sys
@@ -184,18 +229,31 @@ for entry in data:
 for name in sorted(names):
     print(name)
 PY
-    then
-        if [ -s "$CT_TEMP" ]; then
-            CT_OK=1
+        then
+            scope_filter_file_in_scope "$CT_ROOT_TMP" "$CT_ROOT_TMP.scoped"
+            if [ -s "$CT_ROOT_TMP.scoped" ]; then
+                cat "$CT_ROOT_TMP.scoped" >> "$CT_TEMP"
+                CT_VALID_ROOTS=$((CT_VALID_ROOTS + 1))
+            else
+                echo "  WARN: crt.sh returned no in-scope domains for $root; skipping that root" >&2
+                CT_FAILED_ROOTS+=("$root")
+            fi
         else
-            echo "  WARN: crt.sh returned no domains; skipping comparison" >&2
+            echo "  WARN: crt.sh response for $root could not be parsed; skipping that root" >&2
+            CT_FAILED_ROOTS+=("$root")
         fi
     else
-        echo "  WARN: crt.sh response could not be parsed; skipping comparison" >&2
-        : > "$CT_TEMP"
+        echo "  WARN: crt.sh request failed for $root; skipping that root" >&2
+        CT_FAILED_ROOTS+=("$root")
     fi
+    rm -f "$CT_ROOT_TMP" "$CT_ROOT_TMP.scoped"
+done
+
+if [ "$CT_VALID_ROOTS" -gt 0 ]; then
+    sort -u "$CT_TEMP" -o "$CT_TEMP"
+    CT_OK=1
 else
-    echo "  WARN: crt.sh request failed; skipping comparison" >&2
+    echo "  WARN: crt.sh failed or returned no in-scope data for all roots; skipping comparison" >&2
 fi
 
 if [ "$CT_OK" -eq 1 ]; then
@@ -229,7 +287,7 @@ if [ -z "$KEYWORDS" ] && [ -f "$MONITOR_DIR/cve_keywords.txt" ]; then
     KEYWORDS=$(grep -v '^[[:space:]]*#' "$MONITOR_DIR/cve_keywords.txt" 2>/dev/null | tr '\n' ' ' || true)
 fi
 if [ -z "$KEYWORDS" ]; then
-    KEYWORDS="${TARGET%%.*}"
+    KEYWORDS="${ROOTS[0]%%.*}"
 fi
 KEYWORDS=$(printf '%s' "$KEYWORDS" | xargs 2>/dev/null || true)
 
@@ -497,13 +555,18 @@ echo ""
 # Step 5: Summary
 echo "[5/5] Monitor summary..."
 CT_NOTE="ok"
-[ "$CT_OK" -eq 1 ] || CT_NOTE="skipped (crt.sh failed or returned no data)"
+if [ "$CT_OK" -ne 1 ]; then
+    CT_NOTE="skipped (crt.sh failed or returned no data)"
+elif [ "${#CT_FAILED_ROOTS[@]}" -gt 0 ]; then
+    CT_NOTE="partial (crt.sh failed for: ${CT_FAILED_ROOTS[*]})"
+fi
 DNS_NOTE="ok"
 [ "$DNS_SKIPPED" -eq 0 ] || DNS_NOTE="skipped (no DNS data)"
 
 cat > "$MONITOR_DIR/summary-$DATE.md" << EOF
 # Monitor Report — $TARGET
 Time: $DATE
+Roots: ${ROOTS[*]}
 
 ## Alerts This Run: $ALERTS
 - New CT subdomains: $NEW_CT ($CT_NOTE)

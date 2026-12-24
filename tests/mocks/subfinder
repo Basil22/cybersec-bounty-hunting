@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Mock subfinder for offline tests.
+# Supports MOCK_SUBFINDER_DIR/<root>.txt for per-root outputs, or MOCK_SUBFINDER_FILE.
 set -uo pipefail
 out=""
+root=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -o) out="${2:-}"; shift 2 ;;
-        -d) shift 2 ;;
+        -d) root="${2:-}"; shift 2 ;;
         -*) shift ;;
         *) shift ;;
     esac
 done
 src="${MOCK_SUBFINDER_FILE:-}"
+if [ -n "${MOCK_SUBFINDER_DIR:-}" ] && [ -n "$root" ] && [ -f "$MOCK_SUBFINDER_DIR/$root.txt" ]; then
+    src="$MOCK_SUBFINDER_DIR/$root.txt"
+fi
 if [ -n "$src" ] && [ -f "$src" ]; then
     if [ -n "$out" ]; then cp "$src" "$out"; else cat "$src"; fi
 else

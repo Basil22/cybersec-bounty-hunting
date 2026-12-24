@@ -27,6 +27,34 @@ https://hackerOne.com/anthropic
 | anthropic.atlassian.com | 1 (0%) |
 | Leaked Employee API Keys | 0 (0%) |
 
+## Automation Scope Allowlist (Mandatory)
+
+The program rules below cover the broader HackerOne scope, but runner-script
+automation is allowlisted separately in `scope-domains.txt` (runtime
+`~/bugbounty/targets/anthropic/scope-domains.txt`):
+
+- Allowed automation roots: **`anthropic.com`**, **`claude.ai`**
+- Subdomains of those roots are allowed. URLs, wildcards, suffix tricks
+  (`notanthropic.com`), and other domains are rejected.
+- `anthropic.atlassian.com` is **disabled** for automation until confirmed as an
+  exact in-scope asset on HackerOne.
+- Every runner script loads `scope-guard.sh`, validates root arguments before any
+  network call, and filters discovered domains/URLs to this allowlist. Never
+  bypass the guard or edit the allowlist without explicit user confirmation.
+
+## Finding & Submission Rules
+
+- Lifecycle in `vulns/vulns-<date>.json`: `lead → validated → poc_ready → reported`
+  (`reported` means an internal triage draft exists, not submitted).
+- Only the Finding Validator (after approved probes/PoC) or a human moves findings
+  from `lead` to `validated`/`poc_ready`; the Report Writer drafts internal reports.
+- **No agent may submit to HackerOne or any platform.** `platform_submitted` stays
+  `null` until a human submits manually.
+- Human submission requirements: create account with an `@wearehackerone.com`
+  email, add `X-HackerOne-Handle: <handle>` to requests, manually validate every
+  finding, and include a working PoC. AI-generated/auto-scanner-only reports are
+  rejected.
+
 ## Key Rules
 
 1. MUST use @wearehackerone.com email when creating accounts

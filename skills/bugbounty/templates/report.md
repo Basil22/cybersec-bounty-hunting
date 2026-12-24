@@ -1,17 +1,27 @@
 # Bug Report Template
 
-> Internal triage draft — manually validate every finding and include a working PoC
-> before submitting to a bug bounty program.
+> **Internal triage draft — not submission-ready.** Manually validate every
+> finding and include a working PoC before submitting to a bug bounty program.
+> Agents never submit to HackerOne or any platform; Anthropic's program rejects
+> AI-generated or auto-scanner-only reports and requires manual validation plus
+> a working PoC.
+
+Lifecycle: `lead → validated → poc_ready → reported` (here `reported` means an
+internal draft exists, not submitted). `platform_submitted` stays `null` until a
+human submits manually.
 
 ```markdown
 # [VULNERABILITY TITLE]
 
 **Program:** [Program Name on HackerOne/Bugcrowd]
 **Target:** [affected domain/URL]
+**Lifecycle Status:** [lead | validated | poc_ready | reported]
+**Verified:** [yes | no — manual validation required]
 **Severity:** [Critical | High | Medium | Low | Informational]
 **CVSS v3.1:** [score] ([vector])
 **CWE:** CWE-[number] — [name]
 **Discovery Date:** [YYYY-MM-DD]
+**Validator / Validated At:** [name / ISO timestamp, if validated]
 
 ---
 
@@ -46,7 +56,17 @@ Content-Type: text/html
 
 ## Impact
 
-[What an attacker can accomplish. Be realistic and specific.]
+[What an attacker can accomplish. Be realistic and specific. Do not exaggerate.]
+
+## Evidence
+
+[Exact approved curl/request/response output, screenshots, tool output.
+Redact secrets/tokens; unverified scanner hits must be labeled as unverified.]
+
+## Proof of Concept
+
+[Only if recorded and approved by the human/validator; otherwise state
+"Not yet available — manual validation and PoC required."]
 
 ## Recommendation
 
@@ -60,6 +80,7 @@ Content-Type: text/html
 
 ---
 
-**Reporter:** [Handle]
+**Prepared by:** [Agent role / handle]
 **Report Date:** [YYYY-MM-DD]
+**Platform Submitted:** null (human submits manually)
 ```

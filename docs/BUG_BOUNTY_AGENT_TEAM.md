@@ -1,14 +1,13 @@
 # P5 — Cybersecurity & Bug Bounty Agent Team
 
-**Status:** Operational — runner scripts, offline test suite, and latest Anthropic scan snapshots are in place.
+**Status:** Operational — 6-role team (Lead + 5 subagents), scope-guarded multi-root runner scripts, OpenCode V2 + Hermes support, offline test suite, and Anthropic scan snapshots in place.
 **Created:** May 29, 2026
 **Updated:** December 24, 2026
-**Goal:** Automated bug bounty support where agents handle recon, scanning, monitoring, and internal report drafting — Basil handles manual validation, creative exploitation, PoC writing, and submission.
+**Goal:** Automated bug bounty support where agents handle passive recon, monitoring, internal report drafting, and approval-gated active scanning/validation — Basil owns approval decisions, final validation judgment, submission, and bounty triage.
 
-## Deployment Strategy: Local Hermes (Not EC2)
+## Deployment Strategy: Local Machine (Not EC2)
 
-**Decision:** Run Hermes and the bug bounty tooling on Basil's local machine (WSL Ubuntu),
-NOT on EC2.
+**Decision:** Run OpenCode/Hermes and the bug bounty tooling on Basil's local machine (WSL Ubuntu), NOT on EC2.
 
 **Why:**
 - EC2 t2.micro has only 916 MB RAM — too tight for running security tools + agents
@@ -20,19 +19,19 @@ NOT on EC2.
 ```
 Local Machine / WSL (Basil)              EC2
 ┌──────────────────────────┐           ┌──────────────────┐
-│ Hermes Agent             │           │ Hermes Gateway    │
-│ + bug bounty agents      │ ←Telegram→│ + Newsletter      │
+│ OpenCode V2 / Hermes     │           │ Hermes Gateway    │
+│ Lead + 5 subagents       │ ←Telegram→│ + Newsletter      │
 │ + security tools         │           │ + Cron jobs       │
-│ + local scanning         │           │ + Nginx           │
+│ + approval-gated scans   │           │ + Nginx           │
 │ ~/bugbounty/             │           │ ~/newsletter/     │
 └──────────────────────────┘           └──────────────────┘
 ```
 
 **What runs locally:**
-- Bug bounty agents (Recon Scout, Vulnerability Analyzer, Monitor Watcher, Report Writer)
+- Agent team: Bug Bounty Lead + Recon Scout, Vulnerability Analyzer, Finding Validator/PoC, Monitor Watcher, Report Writer
 - Security tool stack (`~/go/bin`, `~/bugbounty/tools`)
-- Target workspaces (`~/bugbounty/targets/<target>/`)
-- Report drafting (Markdown, optional PDF via fpdf2)
+- Target workspaces (`~/bugbounty/targets/<target>/`) with scope allowlist/guard
+- Internal report drafting (Markdown, optional PDF via fpdf2)
 
 **What stays on EC2:**
 - Hermes Gateway (Telegram connectivity)
@@ -58,42 +57,49 @@ Local Machine / WSL (Basil)              EC2
 
 ## 1. Architecture Overview
 
-### Single Local Machine, Multiple Agent Roles
+### Single Local Machine, Lead + 5 Subagents
 
-One Hermes installation runs all roles through:
-- **Runner scripts** — `run-*.sh` implement the deterministic parts of each pipeline stage
-- **Cron jobs** — scheduled recon, analysis, monitoring, and reporting
-- **delegate_task** — parallel subagents for heavy or independent work
-- **Skills directory** — each role has its own skill file (persona + instructions + rules)
-- **Shared target workspace** — files pass findings between stages under `~/bugbounty/targets/<target>/`
+One local installation runs the team through **OpenCode V2** and/or **Hermes**:
+
+- **Bug Bounty Lead (primary agent)** — owns scope gating, planning, delegation,
+  approvals, finding lifecycle, and escalation. Only the Lead delegates.
+- **Five subagents** — Recon Scout, Vulnerability Analyzer, Finding Validator/PoC,
+  Monitor Watcher, Report Writer. Subagents never launch other subagents.
+- **Runner scripts** — `run-*.sh` implement the deterministic pipeline stages and
+  source the shared `scope-guard.sh` allowlist guard.
+- **Canonical role prompts** — `skills/bugbounty/*.md` are the single source of
+  truth for both harnesses. `tools/sync-agents.sh` generates `.opencode/agents/`
+  from them and installs Hermes copies.
+- **Shared target workspace** — scope, config, state, and outputs live under
+  `~/bugbounty/targets/<target>/`.
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                 Local Machine / WSL (Basil)                   │
-│                                                               │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐   │
-│  │ Recon Scout  │  │ Analyzer     │  │ Monitor Watcher  │   │
-│  │ (run-recon)  │  │ (run-analyzer│  │ (run-monitor)    │   │
-│  │ subdomain    │  │ nuclei +     │  │ CT logs, NVD     │   │
-│  │ enum, httpx, │  │ manual curl  │  │ CVEs, DNS diffs  │   │
-│  │ whatweb, nmap│  │ checks, diff │  │                  │   │
-│  └──────┬───────┘  └──────┬───────┘  └────────┬─────────┘   │
-│         │                 │                    │             │
-│         ▼                 ▼                    ▼             │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │        ~/bugbounty/targets/<target>/                   │ │
-│  │  recon/<date>/  scan/<date>/  vulns/                   │ │
-│  │  monitor/       state/        reports/                 │ │
-│  └────────────────────────────────────────────────────────┘ │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌──────────────────┐   ┌──────────────────────────────┐    │
-│  │ Report Writer    │   │ Basil (Human)                │    │
-│  │ (run-reporter)   │   │ manual validation, PoC,      │    │
-│  │ internal triage  │   │ submission, triage           │    │
-│  │ drafts           │   │                              │    │
-│  └──────────────────┘   └──────────────────────────────┘    │
-└──────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│                    Local Machine / WSL (Basil)                     │
+│                                                                    │
+│  ┌──────────────────────── Bug Bounty Lead ─────────────────────┐  │
+│  │  scope gate · plans · explicit approvals · lifecycle ·      │  │
+│  │  delegate_task / subagent orchestration · NEVER submits      │  │
+│  └───────┬───────────────┬───────────────┬──────────────┬───────┘  │
+│          ▼               ▼               ▼              ▼          │
+│   Recon Scout    Vuln Analyzer   Finding Validator  Monitor Watcher │
+│   (run-recon)    (run-analyzer)  (approved PoC)     (run-monitor)  │
+│   passive/active  nuclei+manual   manual repro+PoC  CT/CVE/DNS     │
+│          │               │               │              │          │
+│          └───────────────┴───────┬───────┴──────────────┘          │
+│                                  ▼                                 │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │ ~/bugbounty/targets/<target>/                                │  │
+│  │ scope-domains.txt · scope-guard.sh · recon/ · scan/ · vulns/ │  │
+│  │ monitor/ · state/ · reports/                                 │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+│                                  │                                 │
+│                    ┌─────────────┴──────────────┐                  │
+│                    ▼                            ▼                  │
+│            Report Writer               Basil (Human)                │
+│            (run-reporter)              approvals · final judgment  │
+│            internal triage draft       working PoC · submission    │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Target Workspace Layout
@@ -106,6 +112,8 @@ One Hermes installation runs all roles through:
 │   ├── INSTALL.md
 │   └── whatweb
 └── targets/<target>/
+    ├── scope-domains.txt           # automation allowlist (one root per line)
+    ├── scope-guard.sh              # shared scope validation/filter helper
     ├── run-recon.sh                # Recon Scout runner
     ├── run-analyzer.sh             # Analyzer runner
     ├── run-monitor.sh              # Monitor runner
@@ -155,15 +163,16 @@ One Hermes installation runs all roles through:
         └── YYYY-MM-DD-<slug>.md          # final per-finding draft
 ```
 
-### How Multiple "Souls" Work
+### How Multiple Roles Work Across Harnesses
 
-Canonical role definitions live in this repo under `skills/bugbounty/` and are copied to
-`~/.hermes/skills/bugbounty/` for Hermes:
+Canonical role definitions live in this repo under `skills/bugbounty/`:
 
 ```
 skills/bugbounty/
+├── MAIN_AGENT.md     # Bug Bounty Lead (primary)
 ├── SCANNER.md        # Recon Scout
 ├── ANALYZER.md       # Vulnerability Analyzer
+├── VALIDATOR.md      # Finding Validator / PoC
 ├── MONITOR.md        # Monitor Watcher
 ├── REPORTER.md       # Report Writer
 └── templates/
@@ -171,73 +180,192 @@ skills/bugbounty/
     └── finding.md
 ```
 
-When a cron job or delegate_task runs, it loads the appropriate skill file as its
-instruction set. Same Hermes installation, different roles. Scripts implement the
-repeatable automation; the skills define judgment, rules, and escalation.
+`tools/sync-agents.sh` generates the OpenCode V2 agents in `.opencode/agents/`
+(frontmatter with mode + ordered permissions, followed by the canonical prompt
+body) and copies the same role prompts/templates to
+`~/.hermes/skills/bugbounty/`.
+
+| Role | OpenCode agent | Hermes skill identifier |
+|------|----------------|-------------------------|
+| Bug Bounty Lead | `bounty-lead` (primary, default) | `bugbounty/MAIN_AGENT` |
+| Recon Scout | `recon-scout` (subagent) | `bugbounty/SCANNER` |
+| Vulnerability Analyzer | `vuln-analyzer` (subagent) | `bugbounty/ANALYZER` |
+| Finding Validator / PoC | `finding-validator` (subagent) | `bugbounty/VALIDATOR` |
+| Monitor Watcher | `monitor-watcher` (subagent) | `bugbounty/MONITOR` |
+| Report Writer | `report-writer` (subagent) | `bugbounty/REPORTER` |
+
+OpenCode V2 permissions on the agents allow passive recon/monitor and internal
+reporting, require approval for active recon/analyzer/validator shells, deny
+platform submission commands, and restrict only the Lead to the five bounty
+subagents. Hermes does not have per-agent frontmatter permissions, so approval
+gating comes from the canonical prompts + Hermes dangerous-command prompts; use
+interactive sessions (never `-z`/`--oneshot` or `--yolo`) for active work.
 
 ---
 
-## 2. Agent Roles & Soul Files
+## 2. Agent Roles & Canonical Prompts
 
 The canonical prompt for each role is maintained in `skills/bugbounty/<ROLE>.md`.
 This section summarizes responsibilities; update the skill file as the source of truth.
 
-### Agent 1: Recon Scout (`skills/bugbounty/SCANNER.md`)
+### Agent 0: Bug Bounty Lead (`skills/bugbounty/MAIN_AGENT.md`)
 
-**Role:** Map the attack surface — subdomain enumeration, live-host probing, technology detection, endpoint discovery, port scanning.
-**Schedule:** Daily at 6:00 AM IST
-**Runner:** `bash run-recon.sh <target>` (`BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`, `NMAP_TOP_PORTS`, `MAX_URLS`)
-
-**Workflow highlights:**
-- `subfinder` + crt.sh (parsed/deduplicated) → merged `all_subdomains.txt`
-- `httpx -silent -nc -status-code -title -tech-detect` → rich `live_hosts.txt`; derive plain `live_urls.txt` and `live_hostnames.txt`
-- `whatweb` on `live_urls.txt` → `tech_stack.txt`
-- `gau` + `waybackurls` → deduplicated `endpoints.txt`
-- `nmap -Pn --top-ports 100 -T4 --open -iL live_hostnames.txt` → `ports.nmap`
-- Diff against previous run → `new_subdomains.txt`; write `summary.md`
-- Alert Basil on notable new attack surface
-
-**Rules:** Only in-scope domains, rate-limit, no destructive scans, strip ANSI before downstream use, degrade gracefully when a tool is missing.
-
-### Agent 2: Vulnerability Analyzer (`skills/bugbounty/ANALYZER.md`)
-
-**Role:** Turn recon data into prioritized, verified observations.
-**Schedule:** Daily at 8:00 AM IST (after recon)
-**Runner:** `bash run-analyzer.sh <target>` (`BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`, `NUCLEI_RATE_LIMIT`)
+**Role:** Primary agent that owns scope gating, planning, delegation, approval
+handling, finding lifecycle, and escalation.
+**OpenCode agent:** `bounty-lead` (`mode: primary`, default agent)
+**Hermes:** `hermes -s bugbounty/MAIN_AGENT`
+**OpenCode/Hermes delegation:** `subagent` tool / `delegate_task` — only the Lead
+delegates; subagents never launch other subagents.
 
 **Workflow highlights:**
-- Normalize `live_urls.txt` (or ANSI-stripped `live_hosts.txt`) → `scan/<date>/hosts.txt`
-- Rate-limited nuclei runs into `nuclei_{cves,exposures,misconfig,takeovers}.txt` (`-rl`, `-severity critical,high,medium` for CVEs)
-- Manual checks for exposed files, debug endpoints, missing headers, default panels, and redirects
-- Compare probes against a random catch-all baseline (`.bb-baseline-*`); matching responses go to `manual_checks_ignored.txt`; redirects go to `redirects.txt` and are excluded from finding totals
-- Check all six security headers (HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy) on the final response after redirects
-- Manually reproduce every hit with curl before marking it verified
-- Save structured findings to `vulns/vulns-<date>.json` (schema in `skills/bugbounty/templates/finding.md`); write `scan/<date>/summary.md`
+- Read scope allowlist (`scope-domains.txt`) + `scope.md`; reject out-of-scope
+  targets immediately.
+- Run/delegate passive recon and monitoring freely; present a scoped plan and
+  obtain explicit approval before full recon, analyzer scans, or validator probes.
+- Pass target roots, scope file, approval state, input/output paths, and stop
+  conditions to each subagent.
+- Route analyzer candidate findings to the Finding Validator; never let an
+  unverified observation jump straight to a report as verified.
+- Ask the Report Writer for internal triage drafts; present findings by lifecycle
+  state and flag human-only decisions.
+- Never submit to HackerOne or any platform.
 
-**Rules:** Verify before reporting, never exploit beyond PoC, respect rate limits, mark unverified hits `verified: false`, remember unverified scanner hits are triage input only and never submission-ready.
+**Scope gate:** Runner scripts load `scope-guard.sh`; allowed automation roots
+are currently `anthropic.com` and `claude.ai`. Subdomains are in scope; URLs,
+wildcards, suffix tricks (`notanthropic.com`), and other domains are rejected.
 
-### Agent 3: Monitor Watcher (`skills/bugbounty/MONITOR.md`)
+### Agent 1: Recon Scout (`skills/bugbounty/SCANNER.md`, OpenCode `recon-scout`)
 
-**Role:** Continuous watch for new attack surface, relevant CVEs, DNS changes, and JS exposure.
-**Schedule:** Every 2 hours
-**Runner:** `bash run-monitor.sh <target>` (`CVE_KEYWORDS`, `CVE_LOOKBACK_DAYS`, `NVD_REQUEST_DELAY`, `DNS_MAX_SUBS`, date overrides)
+**Role:** Map the attack surface — passive enumeration by default; active probing
+only after approval.
+**Schedule:** Passive recon can run automatically (e.g. daily); full active recon
+requires explicit human approval.
+**Runner:** `bash run-recon.sh [--passive|--full] [root ...]`
+(`SCOPE_DOMAINS_FILE`, `BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`,
+`BUG_BOUNTY_DATE`, `NMAP_TOP_PORTS`, `MAX_URLS`)
 
 **Workflow highlights:**
-- **Certificate Transparency:** query crt.sh, compare against `state/known_subdomains.txt`; alert only on new subdomains; union-update baseline only when the response is valid (never alert-flood or wipe state on failure/empty output)
-- **CVE monitoring:** search NVD using `monitor/cve_keywords.txt` (or `CVE_KEYWORDS`) over the lookback window, alert CVSS >= 7.0, dedupe via `state/seen_cves.json`, throttle requests (`NVD_REQUEST_DELAY`, default 6s)
-- **DNS monitoring:** resolve subdomains with `dig` (capped by `DNS_MAX_SUBS`), diff against `state/dns_state.json`, skip state updates on empty resolution
-- **JS analysis:** fetch and inspect JS for endpoints, secrets (redacted), internal URLs
-- **Scope monitoring:** watch for new relevant programs
-- Write `monitor/summary-<timestamp>.md`; append alerts to `monitor/alert_history.txt`
-- On first run with empty `state/`, `run-monitor.sh` auto-imports legacy baselines from `~/bugbounty/anthropic/monitor/` when present
+- **Passive mode (`--passive`, auto-allowed):** `subfinder` per root + crt.sh per
+  root (parsed, scope-filtered, deduplicated) → merged `all_subdomains.txt`; no
+  active probing tools are called. Active outputs remain empty placeholders.
+- **Full/active mode (ask first):**
+  - `httpx -silent -nc -status-code -title -tech-detect` → rich `live_hosts.txt`;
+    derive in-scope plain `live_urls.txt` and `live_hostnames.txt`
+  - `whatweb` on `live_urls.txt` → `tech_stack.txt`
+  - `gau` per root + `waybackurls < all_subdomains.txt` → deduplicated `endpoints.txt`
+  - `nmap -Pn --top-ports 100 -T4 --open -iL live_hostnames.txt` → `ports.nmap`
+- Compare `all_subdomains.txt` with the previous run → `new_subdomains.txt`; write
+  `summary.md`.
+- With no root arguments, scan every allowlisted root and merge results. Raw CT
+  files are `crt-raw.json` (single root) or `crt-raw-<root>.json` (multiple roots).
 
-**Rules:** Don't re-alert within 24 hours, keep alerts concise (max 1 Telegram message per target per run), never interact with discovered services.
+**Rules:** Only allowlisted roots/domains, respect rate limits, no destructive
+scans, strip ANSI before downstream use, degrade gracefully when a tool is missing,
+never bypass `scope-guard.sh`.
 
-### Agent 4: Report Writer (`skills/bugbounty/REPORTER.md`)
+### Agent 2: Vulnerability Analyzer (`skills/bugbounty/ANALYZER.md`, OpenCode `vuln-analyzer`)
 
-**Role:** Compile verified/structured findings into internal triage drafts for manual validation.
-**Schedule:** On-demand, or daily at 10:00 AM IST when unreported findings exist
-**Runner:** `bash run-reporter.sh <target>` (`REPORTER_PROGRAM`, `REPORTER_PLATFORM`, `REPORTER_NAME`, `VULNS_FILE`, `BUG_BOUNTY_DATE`)
+**Role:** Turn recon data into prioritized, **unverified candidate leads** for the
+Finding Validator.
+**Schedule:** Active — run only after explicit human approval.
+**Runner:** `bash run-analyzer.sh [root ...]` (`SCOPE_DOMAINS_FILE`,
+`BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`,
+`NUCLEI_RATE_LIMIT`)
+
+**Workflow highlights:**
+- Validate roots via `scope-guard.sh`; normalize and scope-filter `live_urls.txt`
+  (or ANSI-stripped `live_hosts.txt`) → `scan/<date>/hosts.txt`; filter subdomain
+  lists before takeover checks.
+- Rate-limited nuclei runs into `nuclei_{cves,exposures,misconfig,takeovers}.txt`
+  (`-rl`, `-severity critical,high,medium` for CVEs).
+- Baseline-aware manual checks for exposed files, debug endpoints, missing
+  headers, default panels, and redirects (running `run-analyzer.sh` requires
+  approval).
+- Compare probes against a random catch-all baseline (`.bb-baseline-*`); matching
+  responses go to `manual_checks_ignored.txt`; redirects go to `redirects.txt` and
+  are excluded from finding totals.
+- Check all six security headers (HSTS, X-Frame-Options, X-Content-Type-Options,
+  CSP, Referrer-Policy, Permissions-Policy) on the final response after redirects.
+- Save structured candidate findings to `vulns/vulns-<date>.json` with
+  `status: "lead"` and `verified: false` (schema in
+  `skills/bugbounty/templates/finding.md`); write `scan/<date>/summary.md`.
+- Hand candidates to the Lead / Finding Validator for approval-gated manual
+  validation and PoC. The Analyzer never marks findings `validated` or `poc_ready`.
+
+**Rules:** Never scan out-of-scope assets, never exploit beyond an approved safe
+PoC, respect rate limits, never fabricate evidence, and always label candidate
+leads unverified (`lead` / `verified: false`).
+
+### Agent 3: Finding Validator / PoC (`skills/bugbounty/VALIDATOR.md`, OpenCode `finding-validator`)
+
+**Role:** Take candidate leads and determine whether they are real, reproducible
+issues with a minimal safe Proof of Concept.
+**Schedule:** On-demand after candidate findings exist; every active probe/PoC
+step requires explicit human approval.
+**OpenCode agent:** `finding-validator` (subagent)
+
+**Workflow highlights:**
+- Confirm the target URL/host is allowed by `scope-domains.txt`; reject
+  out-of-scope candidates.
+- Review existing local evidence first (saved scan output, headers, responses).
+- Draft a validation plan with finding ID, target, exact proposed request(s),
+  purpose, expected evidence, stop conditions, and request/rate limits; request
+  approval before sending any active request.
+- Reproduce only the claimed behavior with the smallest number of safe requests.
+  No data exfiltration, state modification, other users' data, brute force, or DoS.
+  Redact secrets/tokens.
+- Update only the relevant finding in `vulns/vulns-<date>.json`:
+  - reproduced, no working PoC yet → `status: validated`, `verified: true`, record
+    `validator`, `validated_at`, evidence, steps to reproduce, environment;
+  - reproduced with approved minimal working PoC → `status: poc_ready`,
+    `verified: true`, record `poc` summary, steps, evidence, `approved_by`;
+  - not reproducible/false positive → keep/return `status: lead`,
+    `verified: false`, document why.
+- Never mark a finding `reported` and never submit. `platform_submitted` stays
+  `null`. Hand evidence and status back to the Lead.
+
+**Rules:** Approval per plan/step; no exploitation frameworks or brute force; no
+destructive/persistence/DoS actions; respect Anthropic's manual validation +
+working PoC requirement; never fabricate reproduction.
+
+### Agent 4: Monitor Watcher (`skills/bugbounty/MONITOR.md`, OpenCode `monitor-watcher`)
+
+**Role:** Continuous passive watch for new attack surface, relevant CVEs, DNS
+changes, and (with approval) JS exposure.
+**Schedule:** Passive monitoring can run automatically (e.g. every 2 hours).
+**Runner:** `bash run-monitor.sh [root ...]` (`SCOPE_DOMAINS_FILE`, `CVE_KEYWORDS`,
+`CVE_LOOKBACK_DAYS`, `NVD_REQUEST_DELAY`, `DNS_MAX_SUBS`, date overrides)
+
+**Workflow highlights:**
+- **Certificate Transparency:** query crt.sh for **every configured root**, parse
+  multi-SAN values, strip `*.`, filter to scope, merge results, compare against
+  `state/known_subdomains.txt`; alert only on genuinely new subdomains; union-update
+  the baseline only for roots whose response returned valid data (never alert-flood
+  or wipe state on failure/empty output; partial failures noted in summary).
+- **CVE monitoring:** search NVD using `monitor/cve_keywords.txt` (or
+  `CVE_KEYWORDS`) over the lookback window, alert CVSS >= 7.0, dedupe via
+  `state/seen_cves.json`, throttle requests (`NVD_REQUEST_DELAY`, default 6s).
+- **DNS monitoring:** resolve in-scope subdomains with `dig` (capped by
+  `DNS_MAX_SUBS`), diff against `state/dns_state.json`, skip state updates on
+  empty resolution.
+- **JS analysis:** ask/approval first — fetching target HTML/JS is active work.
+- **Scope monitoring:** manually/approved review for new relevant programs.
+- Write `monitor/summary-<timestamp>.md`; append alerts to
+  `monitor/alert_history.txt`.
+- On first run with empty `state/`, `run-monitor.sh` auto-imports legacy baselines
+  from `~/bugbounty/anthropic/monitor/` when present.
+
+**Rules:** Don't re-alert within 24 hours, keep alerts concise (max 1 Telegram
+message per target per run), never interact with discovered services, never bypass
+the scope guard.
+
+### Agent 5: Report Writer (`skills/bugbounty/REPORTER.md`, OpenCode `report-writer`)
+
+**Role:** Compile structured findings into **internal triage drafts** for human
+review. Never submit.
+**Schedule:** On-demand, or after validation, when an internal draft is needed.
+**Runner:** `bash run-reporter.sh <target>` (`REPORTER_PROGRAM`,
+`REPORTER_PLATFORM`, `REPORTER_NAME`, `VULNS_FILE`, `BUG_BOUNTY_DATE`)
 
 **Input priority:**
 1. Structured findings from `vulns/vulns-*.json` (preferred)
@@ -247,9 +375,20 @@ This section summarizes responsibilities; update the skill file as the source of
 - `reports/bug-bounty-report-<date>.md` — internal triage draft
 - `reports/findings-<date>.txt` — raw aggregation (scan fallback only)
 
-**Structure per finding:** Title, Severity, CVSS + vector, CWE, URL, Description, Steps to Reproduce, Impact, Evidence, Recommendation, verification marker.
+**Finding lifecycle:** `lead → validated → poc_ready → reported`. The reporter
+shows lifecycle status and verification markers; `reported` means an internal
+draft exists (not submitted), and `platform_submitted` remains `null`.
 
-**Rules:** Never fabricate evidence or exaggerate impact; one distinct vulnerability per final report; include CWE/CVSS where known; unverified automated hits are `Info`/needs verification. **Never submit auto-generated output directly** — many programs (including Anthropic HackerOne) reject AI-generated or auto-scanner reports and require manual validation plus a working PoC.
+**Structure per finding:** Title, Severity, CVSS + vector, CWE, URL, lifecycle
+status, verification marker, Description, Steps to Reproduce, Impact, Evidence,
+optional approved PoC, Recommendation.
+
+**Rules:** Never fabricate evidence, PoC steps, or exaggerate impact; one distinct
+vulnerability per final report; include CWE/CVSS where known; unverified findings
+are shown as `lead` / unverified. **Never submit auto-generated output directly**
+— Anthropic's HackerOne program rejects AI-generated/auto-scanner reports and
+requires manual validation plus a working PoC; the human handles final review and
+submission.
 
 ---
 
@@ -294,14 +433,31 @@ source ~/bugbounty/tools/path.sh
 The runner scripts also source `path.sh` automatically and append `~/go/bin` and the tools
 directory to `PATH` (override with `BUGBOUNTY_TOOLS_DIR`).
 
-### Step 4: Install Skill Files
+### Step 4: Install Skills, OpenCode Agents, and Scope Files
 
-Copy the canonical role definitions from this repo into Hermes:
+Regenerate OpenCode agents from the canonical prompts and install copies for both harnesses:
+
+```bash
+bash tools/sync-agents.sh
+```
+
+This writes `.opencode/agents/*.md` in the repo, installs the same agents into
+`~/.config/opencode/agents/`, and copies canonical role prompts/templates into
+`~/.hermes/skills/bugbounty/`. Manual equivalents:
 
 ```bash
 mkdir -p ~/.hermes/skills/bugbounty/templates
 cp skills/bugbounty/*.md ~/.hermes/skills/bugbounty/
 cp skills/bugbounty/templates/*.md ~/.hermes/skills/bugbounty/templates/
+cp .opencode/agents/*.md ~/.config/opencode/agents/
+```
+
+Copy the runner scripts, scope allowlist, guard, and docs to the runtime target:
+
+```bash
+mkdir -p ~/bugbounty/targets/anthropic
+cp targets/anthropic/{run-*.sh,scope-guard.sh,scope-domains.txt,INDEX.md,scope.md,recon-config.md} \
+  ~/bugbounty/targets/anthropic/
 ```
 
 ### Step 5: Configure Targets
@@ -309,54 +465,74 @@ cp skills/bugbounty/templates/*.md ~/.hermes/skills/bugbounty/templates/
 ```bash
 # ~/bugbounty/targets.txt format: domain|program|platform|status|notes
 cat > ~/bugbounty/targets.txt <<'EOF'
-anthropic|Anthropic Bug Bounty|HackerOne|active|claude.ai, api.anthropic.com, console.anthropic.com
+anthropic|Anthropic Bug Bounty|HackerOne|active|anthropic.com, claude.ai
 EOF
+
+# Automation allowlist — one root per line. Currently only anthropic.com and
+# claude.ai are enabled; edit only after confirming the asset is in scope.
+cat ~/bugbounty/targets/anthropic/scope-domains.txt
 ```
 
 ### Step 6: Run the Pipeline
 
 ```bash
 cd ~/bugbounty/targets/anthropic
-bash run-recon.sh anthropic.com
-bash run-analyzer.sh anthropic.com
-bash run-monitor.sh anthropic.com
+
+# Passive (auto-allowed) — all allowlisted roots
+bash run-recon.sh --passive
+bash run-monitor.sh
+
+# Active (ask first) — full recon, analyzer, and validator probes
+bash run-recon.sh
+bash run-analyzer.sh
 bash run-reporter.sh anthropic.com
 ```
 
-Scripts write to their own directory by default; set `BUGBOUNTY_TARGET_DIR` to override.
+With no root arguments, scripts use every root in `scope-domains.txt` and merge
+results. Pass explicit allowed roots to limit a run (e.g. `bash run-monitor.sh
+claude.ai`); out-of-scope/URL/wildcard arguments are rejected before any network
+call. Scripts write to their own directory by default; set `BUGBOUNTY_TARGET_DIR`
+to override.
+
 Run `bash tests/run-tests.sh` from the repo for offline mocked tests (no network access).
 
 ### Step 7: Set Up Cron Jobs
 
-Call the runner scripts directly (more reliable) or ask Hermes to run the role skill:
+Unattended/cron runs must stay within auto-allowed passive actions. Do **not**
+schedule active analyzer/full-recon/validator work in cron unless a human approves
+each run and supervises it.
 
 ```cron
-# Recon — daily at 6:00 AM IST
-0 6 * * * cd ~/bugbounty/targets/anthropic && bash run-recon.sh anthropic.com >> recon-cron.log 2>&1
+# Passive recon — daily at 6:00 AM IST (auto-allowed, all scope roots)
+0 6 * * * cd ~/bugbounty/targets/anthropic && bash run-recon.sh --passive >> recon-cron.log 2>&1
 
-# Analyzer — daily at 8:00 AM IST
-0 8 * * * cd ~/bugbounty/targets/anthropic && bash run-analyzer.sh anthropic.com >> scan-cron.log 2>&1
+# Monitor — every 2 hours (passive CT/CVE/DNS, auto-allowed)
+0 */2 * * * cd ~/bugbounty/targets/anthropic && bash run-monitor.sh >> monitor-cron.log 2>&1
 
-# Monitor — every 2 hours
-0 */2 * * * cd ~/bugbounty/targets/anthropic && bash run-monitor.sh anthropic.com >> monitor-cron.log 2>&1
-
-# Reporter — daily at 10:00 AM IST
+# Internal report draft — daily at 10:00 AM IST (local files only)
 0 10 * * * cd ~/bugbounty/targets/anthropic && bash run-reporter.sh anthropic.com >> reports-cron.log 2>&1
 ```
 
-Cron logs are written in the target workspace root (`recon-cron.log`, `scan-cron.log`,
+Cron logs are written in the target workspace root (`recon-cron.log`,
 `monitor-cron.log`, `reports-cron.log`).
 
-Hermes-driven alternative:
+Interactive Hermes/OpenCode alternatives for approval-gated work:
 
 ```bash
-hermes run --skill bugbounty/SCANNER --prompt "Run recon on targets in ~/bugbounty/targets.txt"
+# Hermes — interactive session with Lead skill preloaded
+hermes -s bugbounty/MAIN_AGENT
+
+# OpenCode — select/project default agent bounty-lead (loads AGENTS.md + .opencode/agents)
 ```
+
+Never use Hermes `-z`/`--oneshot` or `--yolo` for active scans or PoC work; those
+bypass approval prompts.
 
 ### Step 8: Configure Telegram Alerts
 
-Agents send concise alerts via `send_message` to Basil's Telegram chat. Batch minor changes
-into one summary per target per run and don't re-alert within 24 hours.
+Passive monitor/report runs can send concise alerts via `send_message` to Basil's
+Telegram chat. Batch minor changes into one summary per target per run and don't
+re-alert within 24 hours.
 
 ---
 
@@ -440,46 +616,54 @@ into one summary per target per run and don't re-alert within 24 hours.
 ## 6. Workflow: From Recon to Report
 
 ```
-Day 1: Recon Scout runs (run-recon.sh)
-         → Discovers subdomains, live hosts, tech, endpoints, ports
-         ↓
-Day 1: Analyzer runs (run-analyzer.sh)
-         → Nuclei scans + baseline-aware manual checks + header audit
-         ↓
-Day 1: Basil validates (manual)
-         → Reproduces hits, confirms real impact, writes working PoC
-         → Saves verified structured findings to vulns/vulns-<date>.json
-         ↓
-Day 1: Reporter runs (run-reporter.sh)
-         → Internal triage draft from structured findings (or raw fallback)
-         ↓
-Day 1: Basil finalizes + submits (manual)
-         → One clean report per distinct vulnerability with PoC evidence
-         ↓
-Day 1-30: Triage & bounty
-         → Platform triages, asks for clarification, awards bounty if accepted
+Lead: scope gate + plan
+         │
+         ├─ Passive (auto-allowed): Recon Scout run-recon.sh --passive
+         │                          Monitor Watcher run-monitor.sh
+         │
+         ├─ Active (explicit approval):
+         │    Recon Scout run-recon.sh → live hosts, tech, endpoints, ports
+         │    Analyzer run-analyzer.sh → nuclei + manual checks → candidate leads
+         │         (vulns/vulns-<date>.json, status: lead, verified: false)
+         │
+         ├─ Finding Validator (approval per probe/PoC plan):
+         │    reproduces manually → status: validated (verified: true)
+         │    approved minimal working PoC → status: poc_ready
+         │    false positive → back to status: lead with notes
+         │
+         ├─ Report Writer run-reporter.sh:
+         │    internal triage draft (status: reported; NOT submitted)
+         │
+         └─ Basil (human only):
+              final validation judgment, working PoC review, manual submission,
+              communication with triage, bounty handling
 ```
 
-Continuous monitoring (`run-monitor.sh`) runs in parallel on its own schedule and writes
-summaries/alerts under `monitor/` while maintaining dedupe baselines under `state/`.
+Continuous passive monitoring (`run-monitor.sh`) runs in parallel on its own schedule
+across every allowlisted root and writes summaries/alerts under `monitor/` while
+maintaining dedupe baselines under `state/`.
+
+Finding lifecycle: **`lead → validated → poc_ready → reported`**. No agent sets
+`platform_submitted`; it stays `null` until a human submits manually. Anthropic's
+program rejects AI-generated/auto-scanner reports and requires manual validation
+plus a working PoC.
 
 ### What Agents Do vs What You Do
 
 | Task | Agent | You |
 |------|-------|-----|
-| Subdomain enumeration | ✅ | |
-| Port scanning | ✅ | |
-| Tech detection | ✅ | |
-| Nuclei scanning | ✅ | |
-| CVE matching | ✅ | |
-| Manual check triage | ✅ | |
-| Internal report draft | ✅ | |
-| Manual validation & PoC | | ✅ |
-| Creative exploitation | | ✅ |
-| Business logic testing | | ✅ |
-| Final report review | | ✅ |
-| Platform submission | | ✅ |
-| Communication with triage | | ✅ |
+| Scope gate / reject out-of-scope targets | ✅ (guard + scripts) | ✅ (approve allowlist changes) |
+| Passive subdomain/CT enumeration | ✅ auto | |
+| Full active recon (httpx/whatweb/gau/nmap) | ✅ after approval | ✅ approve |
+| Port scanning / tech detection | ✅ after approval | ✅ approve |
+| Nuclei scanning + manual checks | ✅ after approval | ✅ approve |
+| CVE / CT / DNS monitoring | ✅ passive auto | |
+| Candidate finding triage (`lead`) | ✅ | |
+| Manual reproduction + minimal PoC (`validated`/`poc_ready`) | ✅ after per-step approval | ✅ approve |
+| Internal report draft (`reported` draft) | ✅ | ✅ review |
+| Final validation judgment & working PoC ownership | | ✅ |
+| Creative exploitation / business logic testing | | ✅ |
+| Platform submission & triage communication | | ✅ |
 
 ---
 
@@ -514,14 +698,16 @@ summaries/alerts under `monitor/` while maintaining dedupe baselines under `stat
 ## 8. Security & Legal Notes
 
 ### Golden Rules
-1. **Only test what's in scope** — Read program rules carefully
-2. **Never go beyond proof of concept** — Don't exfiltrate data, don't DoS
+1. **Only test what's in scope** — Read program rules carefully; runner scripts enforce `scope-domains.txt` via `scope-guard.sh`
+2. **Never go beyond proof of concept** — Don't exfiltrate data, don't DoS, don't persist access
 3. **Use a VPN** — Protect your identity
-4. **Document everything** — Screenshots, timestamps, commands
+4. **Document everything** — Screenshots, timestamps, commands, approved plans
 5. **Respect rate limits** — Don't overwhelm targets
-6. **No automated exploitation** — Only identify, don't exploit
+6. **No automated exploitation** — Active scans and any PoC/validator probe require explicit human approval
 7. **Report responsibly** — Give time to fix before disclosing
 8. **Follow program tooling rules** — Some programs reject AI-generated/scanner-only reports
+9. **No agent submission** — Only a human submits to HackerOne/bug bounty platforms
+10. **Anthropic manual rules** — Use an `@wearehackerone.com` email for account creation, add `X-HackerOne-Handle: <handle>` to requests, and require manual validation + a working PoC for every report
 
 ### Legal Considerations
 - **Written permission** — Only test programs you've joined
@@ -587,37 +773,52 @@ See `tools/INSTALL.md`; the local WSL environment already has the Go tools under
 
 ```bash
 mkdir -p ~/bugbounty/tools ~/bugbounty/targets/anthropic
-# Copy the target runner scripts/docs into ~/bugbounty/targets/anthropic/
-# (or run them directly from the repo with BUGBOUNTY_TARGET_DIR set)
+cp targets/anthropic/{run-*.sh,scope-guard.sh,scope-domains.txt,INDEX.md,scope.md,recon-config.md} \
+  ~/bugbounty/targets/anthropic/
+# or run scripts directly from the repo with BUGBOUNTY_TARGET_DIR set
 ```
 
-### Step 6: Install Skill Files
+### Step 6: Install Skill Files, OpenCode Agents, and Hermes Copies
 
-Copy the canonical role files from the repo, not from stale snippets:
+Run the sync tool so all harness copies match the canonical prompts:
 
 ```bash
-mkdir -p ~/.hermes/skills/bugbounty/templates
-cp skills/bugbounty/*.md ~/.hermes/skills/bugbounty/
-cp skills/bugbounty/templates/*.md ~/.hermes/skills/bugbounty/templates/
+bash tools/sync-agents.sh
 ```
+
+That generates `.opencode/agents/*.md`, installs agents into
+`~/.config/opencode/agents/`, and copies canonical role files/templates into
+`~/.hermes/skills/bugbounty/`.
 
 ### Step 7: Run Your First Scan
 
 ```bash
 cd ~/bugbounty/targets/anthropic
-bash run-recon.sh anthropic.com
-bash run-analyzer.sh anthropic.com
-bash run-monitor.sh anthropic.com
+
+# Passive / auto-allowed (all allowlisted roots)
+bash run-recon.sh --passive
+bash run-monitor.sh
 bash run-reporter.sh anthropic.com
 
-# Or via Hermes
-hermes run --skill bugbounty/SCANNER --prompt "Run recon on targets in ~/bugbounty/targets.txt"
+# Active / approval-gated
+bash run-recon.sh
+bash run-analyzer.sh
+
+# Hermes interactive session with the Lead skill preloaded
+hermes -s bugbounty/MAIN_AGENT
+
+# OpenCode: open the repo (or any project after global install) and use
+# the bounty-lead primary agent (default in .opencode/opencode.jsonc)
 ```
+
+Do not use Hermes `-z`/`--oneshot` or `--yolo` for active scans/PoC work because
+they bypass approval prompts.
 
 ### Step 8: Set Up Cron Jobs (Local)
 
-Use the runner-script schedule in [Step 7](#step-7-set-up-cron-jobs) above, or invoke the
-role skills via Hermes on the same schedule.
+Use the passive runner-script schedule in [Step 7](#step-7-set-up-cron-jobs) above
+(`run-recon.sh --passive`, `run-monitor.sh`, `run-reporter.sh`). Do not schedule
+approval-gated active work unattended.
 
 ### Communication Between Local and EC2
 
@@ -643,15 +844,29 @@ Option C: Webhook
 - Run `bash tests/run-tests.sh` before commits
 - Commit with clear messages and push to `origin/main`
 
+### OpenCode V2 Setup
+
+- Agents are generated from the canonical prompts by `bash tools/sync-agents.sh`
+  into `.opencode/agents/` and installed to `~/.config/opencode/agents/`.
+- `.opencode/opencode.jsonc` sets `default_agent: "bounty-lead"` (the Lead).
+- Project instructions live in `AGENTS.md`; the Lead delegates to `recon-scout`,
+  `vuln-analyzer`, `finding-validator`, `monitor-watcher`, and `report-writer`
+  via OpenCode's `subagent` tool.
+- Permission rules allow passive recon/monitor, internal report drafting, and
+  runtime target access; ask for full recon/analyzer/validator shells and edits;
+  deny platform submissions, destructive commands, and extra subagents.
+- OpenCode loads project agents when the workspace is the repo; global copies in
+  `~/.config/opencode/agents/` keep them available from parent/other folders.
+
 ---
 
 ## Next Steps
 
 1. **Review the latest Anthropic snapshot** (`targets/anthropic/reports/latest-findings.md`, `scan/latest-scan-summary.md`) and validate the June 21 observations manually
-2. **Run the updated monitor** from `~/bugbounty/targets/anthropic/` to establish the DNS baseline and confirm dedupe state works live
-3. **Add verified structured findings** to `vulns/vulns-<date>.json` and regenerate the internal draft
-4. **Write working PoCs** and submit clean reports manually through HackerOne
-5. **Reuse for new targets** by creating `targets/<name>/` with the same runner scripts/config layout
+2. **Run the updated passive monitor** from `~/bugbounty/targets/anthropic/` to confirm multi-root CT baseline/dedupe behavior live
+3. **Have the Finding Validator reproduce candidate leads** with approval per plan, updating `vulns/vulns-<date>.json` to `validated`/`poc_ready` with evidence
+4. **Write working PoCs** and submit clean reports manually through HackerOne (human only)
+5. **Reuse for new targets** by creating `targets/<name>/` with the same runner scripts, `scope-domains.txt`, and `scope-guard.sh` layout
 
 ---
 

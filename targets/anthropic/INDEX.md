@@ -8,10 +8,37 @@ are historical/deprecated.
 ## File Index
 
 Runner scripts and config in this directory:
-- `run-recon.sh`, `run-analyzer.sh`, `run-monitor.sh`, `run-reporter.sh`
+- `run-recon.sh` — `--passive` (subfinder + crt.sh) or full active recon (approval required); default scans all allowlisted roots
+- `run-analyzer.sh` — active nuclei + baseline-aware manual checks (approval required); scope-filtered
+- `run-monitor.sh` — passive CT, NVD CVE, and DNS monitoring across all allowlisted roots
+- `run-reporter.sh` — internal triage draft from `vulns/vulns-*.json` or raw fallback; never submits
+- `scope-domains.txt` — automation allowlist (`anthropic.com`, `claude.ai`)
+- `scope-guard.sh` — shared scope validation/filter helper sourced by runner scripts
 - `monitor/cve_keywords.txt` — NVD keywords used by the monitor
-- `scope.md` — Anthropic's in/out of scope from HackerOne
-- `recon-config.md` — Recon commands and configuration
+- `scope.md` — Anthropic's in/out of scope from HackerOne + automation allowlist/lifecycle rules
+- `recon-config.md` — Recon commands, configuration, and team/approval gating
+
+Agent roles (canonical prompts in `skills/bugbounty/`, OpenCode agents in
+`.opencode/agents/`, Hermes copies in `~/.hermes/skills/bugbounty/`):
+
+| Role | Canonical prompt | OpenCode agent | Runner |
+|------|------------------|----------------|--------|
+| Bug Bounty Lead (main) | `MAIN_AGENT.md` | `bounty-lead` (primary) | orchestrates; never submits |
+| Recon Scout | `SCANNER.md` | `recon-scout` | `run-recon.sh` |
+| Vulnerability Analyzer | `ANALYZER.md` | `vuln-analyzer` | `run-analyzer.sh` |
+| Finding Validator / PoC | `VALIDATOR.md` | `finding-validator` | approved manual probes/PoC |
+| Monitor Watcher | `MONITOR.md` | `monitor-watcher` | `run-monitor.sh` |
+| Report Writer | `REPORTER.md` | `report-writer` | `run-reporter.sh` |
+
+Finding lifecycle: `lead → validated → poc_ready → reported` (`reported` = internal
+triage draft, not submitted). Only humans submit to HackerOne; Anthropic requires
+manual validation + a working PoC and rejects AI-generated/auto-scanner reports.
+
+Sync agents/copies with `bash tools/sync-agents.sh` (regenerates `.opencode/agents/`
+and installs copies in `~/.config/opencode/agents/` and `~/.hermes/skills/bugbounty/`).
+OpenCode default agent is `bounty-lead` (`.opencode/opencode.jsonc`); Hermes
+interactive sessions can preload the Lead with `hermes -s bugbounty/MAIN_AGENT`
+(never use `-z`/`--oneshot` or `--yolo` for active work).
 
 ### 📡 RECON SCOUT OUTPUT (runtime `~/bugbounty/targets/anthropic/recon/<date>/`)
 | File | What it contains |

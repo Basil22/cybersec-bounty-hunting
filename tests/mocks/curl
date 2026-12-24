@@ -6,12 +6,20 @@ out=""
 wfmt=""
 header_mode=0
 url=""
+crt_root=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -o) out="${2:-}"; shift 2 ;;
         -w) wfmt="${2:-}"; shift 2 ;;
         -D) header_mode=1; shift 2 ;;
-        --data-urlencode|--max-time|--max-redirs|--connect-timeout|-m|-H|-A|-X|-u) shift 2 ;;
+        --data-urlencode)
+            val="${2:-}"
+            case "$val" in
+                q=%.*) crt_root="${val#q=%.}" ;;
+            esac
+            shift 2
+            ;;
+        --max-time|--max-redirs|--connect-timeout|-m|-H|-A|-X|-u) shift 2 ;;
         -*) shift ;;
         *) url="$1"; shift ;;
     esac
@@ -36,11 +44,15 @@ write_payload() {
 
 case "$url" in
     *crt.sh*)
-        if [ "${MOCK_CRT_FAIL:-0}" = "1" ]; then
+        crt_src="${MOCK_CRT_JSON:-}"
+        if [ -n "${MOCK_CRT_JSON_DIR:-}" ] && [ -n "$crt_root" ] && [ -f "$MOCK_CRT_JSON_DIR/$crt_root.json" ]; then
+            crt_src="$MOCK_CRT_JSON_DIR/$crt_root.json"
+        fi
+        if [ "${MOCK_CRT_FAIL:-0}" = "1" ] || { [ -n "${MOCK_CRT_FAIL_ROOT:-}" ] && [ "$MOCK_CRT_FAIL_ROOT" = "$crt_root" ]; }; then
             echo "curl: (22) mock crt.sh failure" >&2
             exit 22
         fi
-        write_payload "${MOCK_CRT_JSON:-}" "[]"
+        write_payload "$crt_src" "[]"
         exit 0
         ;;
     *services.nvd.nist.gov*)

@@ -176,9 +176,15 @@ if mode == "json":
     for idx, raw in enumerate(data.get("findings", []) or [], 1):
         if not isinstance(raw, dict):
             continue
+        raw_status = raw.get("status")
+        if not raw_status:
+            raw_status = "validated" if raw.get("verified") is True else "lead"
         findings.append({
             "title": str(raw.get("title") or f"Finding {raw.get('id', idx)}"),
             "severity": str(raw.get("severity") or "Info"),
+            "status": str(raw_status),
+            "verified": raw.get("verified"),
+            "poc": raw.get("poc") or "",
             "cvss": raw.get("cvss"),
             "cvss_vector": raw.get("cvss_vector") or "",
             "cwe": raw.get("cwe") or raw.get("cwe_id") or "",
@@ -188,7 +194,6 @@ if mode == "json":
             "impact": raw.get("impact") or "",
             "evidence": raw.get("evidence") or "",
             "recommendation": raw.get("recommendation") or "Investigate and remediate if confirmed.",
-            "verified": raw.get("verified"),
             "source": os.path.basename(input_path),
         })
 else:
@@ -216,6 +221,7 @@ else:
                 "evidence": line,
                 "recommendation": "Manually reproduce and validate. Report only with a working PoC if confirmed.",
                 "verified": False,
+                "status": "lead",
                 "source": os.path.basename(path),
             })
     for line in read_lines(input_path, "manual_checks.txt"):
@@ -233,6 +239,7 @@ else:
             "evidence": line,
             "recommendation": "Review the endpoint manually; treat as unconfirmed until validated.",
             "verified": False,
+            "status": "lead",
             "source": "manual_checks.txt",
         })
     headers = read_lines(input_path, "missing_headers.txt")
@@ -250,6 +257,7 @@ else:
             "evidence": "\n".join(headers),
             "recommendation": "Add the recommended security headers (HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy) to production hosts.",
             "verified": False,
+            "status": "lead",
             "source": "missing_headers.txt",
         })
     redirects = read_lines(input_path, "redirects.txt")
@@ -321,6 +329,8 @@ for index, finding in enumerate(findings, 1):
         lines.append(f"**CWE:** {finding['cwe']}")
     if finding.get("url"):
         lines.append(f"**URL:** {finding['url']}")
+    if finding.get("status"):
+        lines.append(f"**Lifecycle status:** {finding['status']}")
     verified = finding.get("verified")
     if isinstance(verified, bool):
         lines.append(f"**Marked verified:** {'yes' if verified else 'no'}")
@@ -358,6 +368,13 @@ for index, finding in enumerate(findings, 1):
         lines.append("### Evidence")
         lines.append("")
         lines.append(code_fence(evidence))
+        lines.append("")
+
+    poc = as_text(finding.get("poc")).strip()
+    if poc:
+        lines.append("### Proof of Concept")
+        lines.append("")
+        lines.append(code_fence(poc))
         lines.append("")
 
     recommendation = as_text(finding.get("recommendation"))

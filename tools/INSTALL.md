@@ -38,16 +38,42 @@ The `run-*.sh` pipeline scripts source `path.sh` automatically when it exists at
 Set `BUGBOUNTY_TOOLS_DIR` if the tools directory lives elsewhere.
 
 ## Pipeline Output Locations (canonical: `~/bugbounty/targets/<target>/`)
+- Shared scope: `scope-domains.txt` allowlist + `scope-guard.sh` helper sourced
+  by all runner scripts; requests are validated/filtered to allowlisted roots
+  (`anthropic.com`, `claude.ai`) before any scan. Override with `SCOPE_DOMAINS_FILE`.
 - Recon writes `recon/<date>/` with `live_hosts.txt` (rich httpx output) and
-  `live_urls.txt` (plain URLs consumed by analyzer/monitor).
-- Analyzer writes `scan/<date>/` with normalised `hosts.txt`, nuclei output,
-  `manual_checks.txt`, `redirects.txt`, `missing_headers.txt`, and `summary.md`.
+  `live_urls.txt` (plain URLs consumed by analyzer). `--passive` runs subfinder +
+  crt.sh for every allowlisted root and skips active tools; default/full mode
+  (httpx/whatweb/gau/waybackurls/nmap) requires user approval.
+- Analyzer writes `scan/<date>/` with normalized, scope-filtered `hosts.txt`,
+  nuclei output, `manual_checks.txt`, `redirects.txt`, `missing_headers.txt`, and
+  `summary.md`. Active — requires approval.
 - Monitor writes `monitor/` summaries/alerts and `state/` baselines
-  (`known_subdomains.txt`, `seen_cves.json`, `dns_state.json`).
-- Reporter writes `reports/bug-bounty-report-<date>.md` and reads structured
-  `vulns/vulns-*.json` first, falling back to raw `scan/` output.
+  (`known_subdomains.txt`, `seen_cves.json`, `dns_state.json`); passive CT/NVD/DNS.
+- Reporter writes `reports/bug-bounty-report-<date>.md` (internal triage draft)
+  and reads structured `vulns/vulns-*.json` first, falling back to raw `scan/` output.
+  Never submits to platforms.
 - Override the output target directory with `BUGBOUNTY_TARGET_DIR`.
 - Run `bash tests/run-tests.sh` for offline checks with mocked tools.
+
+## Agent Setup (OpenCode V2 + Hermes)
+
+Canonical role prompts live in `skills/bugbounty/`:
+`MAIN_AGENT.md` (Lead), `SCANNER.md`, `ANALYZER.md`, `VALIDATOR.md`, `MONITOR.md`,
+`REPORTER.md`, plus `templates/`. Regenerate OpenCode agents and install copies:
+
+```bash
+bash tools/sync-agents.sh
+```
+
+- OpenCode agents in `.opencode/agents/*.md` (also installed to
+  `~/.config/opencode/agents/`); default agent is `bounty-lead` from
+  `.opencode/opencode.jsonc`. Project instructions: `AGENTS.md`.
+- Hermes role prompts installed to `~/.hermes/skills/bugbounty/`; preload the
+  Lead interactively with `hermes -s bugbounty/MAIN_AGENT`. Never use
+  `-z`/`--oneshot` or `--yolo` for active scans or PoC work (they bypass approvals).
+- Passive recon/monitor/report drafting can run automatically; active recon,
+  analyzer, and validator PoC probes require approval. Agents never submit.
 
 Legacy layout directories under `~/bugbounty/{recon,scan,monitor,reports,state}` and
 `~/bugbounty/anthropic/` are historical/deprecated. The monitor auto-imports legacy

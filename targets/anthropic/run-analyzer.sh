@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Anthropic Bug Bounty — Vulnerability Analyzer Run Script
-# Usage: bash run-analyzer.sh [target]
-# Example: bash run-analyzer.sh anthropic.com
+# Usage: bash run-analyzer.sh [root_domain ...]
+# Example: bash run-analyzer.sh                    # all roots from scope-domains.txt
+#          bash run-analyzer.sh anthropic.com claude.ai
+#
+# Active scanning (nuclei + manual curl probes): request user approval before running.
 #
 # Environment overrides:
 #   BUGBOUNTY_TARGET_DIR  Output target directory (default: directory containing this script)
 #   BUGBOUNTY_TOOLS_DIR   Tools directory containing path.sh (default: ~/bugbounty/tools)
 #   BUG_BOUNTY_DATE       Run date, YYYY-MM-DD (default: today)
+#   SCOPE_DOMAINS_FILE    Scope allowlist file (default: $OUTPUT_DIR/scope-domains.txt)
 #   NUCLEI_RATE_LIMIT     Nuclei requests per second (default: 50)
 #
 # Inputs (from $OUTPUT_DIR/recon/<date or latest>/):
@@ -18,7 +22,6 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET="${1:-anthropic.com}"
 OUTPUT_DIR="${BUGBOUNTY_TARGET_DIR:-$SCRIPT_DIR}"
 DATE="${BUG_BOUNTY_DATE:-$(date +%Y-%m-%d)}"
 SCAN_DIR="$OUTPUT_DIR/scan/$DATE"
@@ -29,6 +32,13 @@ if [ -f "$TOOLS_DIR/path.sh" ]; then
     source "$TOOLS_DIR/path.sh" >/dev/null 2>&1 || true
 fi
 export PATH="$PATH:$HOME/go/bin:$TOOLS_DIR"
+
+if [ ! -f "$SCRIPT_DIR/scope-guard.sh" ]; then
+    echo "ERROR: shared scope helper not found: $SCRIPT_DIR/scope-guard.sh" >&2
+    exit 1
+fi
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/scope-guard.sh"
 
 export LC_ALL=C
 
@@ -45,6 +55,30 @@ extract_urls() {
     strip_ansi | tr -d '\r' | awk '{print $1}' \
         | grep -E '^https?://[^[:space:]]+$' | awk '!seen[$0]++' || true
 }
+
+usage() {
+    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+ROOT_ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --) shift; while [ $# -gt 0 ]; do ROOT_ARGS+=("$1"); shift; done; break ;;
+        -*) echo "ERROR: unknown option: $1" >&2; exit 2 ;;
+        *) ROOT_ARGS+=("$1") ;;
+    esac
+    shift
+done
+
+SCOPE_FILE="${SCOPE_DOMAINS_FILE:-$OUTPUT_DIR/scope-domains.txt}"
+scope_load_allowlist "$SCOPE_FILE" || exit 1
+scope_resolve_roots "${ROOT_ARGS[@]}" || exit $?
+ROOTS=("${RESOLVED_ROOTS[@]}")
+TARGET="${ROOTS[0]}"
+for r in "${ROOTS[@]:1}"; do
+    TARGET="$TARGET, $r"
+done
 
 need curl
 need python3
@@ -67,16 +101,22 @@ if [ ! -s "$RECON_DIR/live_urls.txt" ] && [ ! -s "$RECON_DIR/live_hosts.txt" ]; 
     fi
 fi
 
-# Normalize the live host list to plain URLs
+# Normalize the live host list to plain in-scope URLs
 HOSTS_FILE="$SCAN_DIR/hosts.txt"
+RAW_HOSTS=$(mktemp)
 if [ -s "$RECON_DIR/live_urls.txt" ]; then
     tr -d '\r' < "$RECON_DIR/live_urls.txt" | awk 'NF {print $1}' \
-        | grep -E '^https?://[^[:space:]]+$' | awk '!seen[$0]++' > "$HOSTS_FILE" || true
+        | grep -E '^https?://[^[:space:]]+$' | awk '!seen[$0]++' > "$RAW_HOSTS" || true
 else
-    extract_urls < "$RECON_DIR/live_hosts.txt" > "$HOSTS_FILE" || true
+    extract_urls < "$RECON_DIR/live_hosts.txt" > "$RAW_HOSTS" || true
+fi
+scope_filter_urls_in_scope "$RAW_HOSTS" "$HOSTS_FILE"
+rm -f "$RAW_HOSTS"
+if [ -s "$HOSTS_FILE" ]; then
+    awk '!seen[$0]++' "$HOSTS_FILE" > "$HOSTS_FILE.tmp" && mv "$HOSTS_FILE.tmp" "$HOSTS_FILE"
 fi
 if [ ! -s "$HOSTS_FILE" ]; then
-    echo "ERROR: No usable live hosts found in $RECON_DIR." >&2
+    echo "ERROR: No usable in-scope live hosts found in $RECON_DIR." >&2
     exit 1
 fi
 HOST_COUNT=$(count_lines "$HOSTS_FILE")
@@ -84,7 +124,8 @@ HOST_COUNT=$(count_lines "$HOSTS_FILE")
 echo "=== VULN ANALYZER — $TARGET ==="
 echo "Date: $DATE"
 echo "Recon: $RECON_DIR"
-echo "Targets: $HOST_COUNT live hosts"
+echo "Scope: $SCOPE_FILE"
+echo "Targets: $HOST_COUNT in-scope live hosts"
 echo ""
 
 : > "$SCAN_DIR/nuclei_cves.txt"
@@ -115,14 +156,18 @@ if have nuclei; then
     echo "[4/5] Running nuclei subdomain takeover checks..."
     SUBS_FILE="$RECON_DIR/all_subdomains.txt"
     [ -s "$SUBS_FILE" ] || SUBS_FILE="$RECON_DIR/live_hostnames.txt"
-    if [ -s "$SUBS_FILE" ]; then
-        if ! nuclei -l "$SUBS_FILE" -t takeovers/ -rl "$NUCLEI_RATE" \
+    SCOPED_SUBS_FILE=$(mktemp)
+    scope_filter_file_in_scope "$SUBS_FILE" "$SCOPED_SUBS_FILE"
+    sort -u "$SCOPED_SUBS_FILE" -o "$SCOPED_SUBS_FILE" 2>/dev/null || true
+    if [ -s "$SCOPED_SUBS_FILE" ]; then
+        if ! nuclei -l "$SCOPED_SUBS_FILE" -t takeovers/ -rl "$NUCLEI_RATE" \
             -silent -o "$SCAN_DIR/nuclei_takeovers.txt" 2>"$SCAN_DIR/nuclei_takeovers.err"; then
             echo "  WARN: nuclei takeover scan exited non-zero; see nuclei_takeovers.err" >&2
         fi
     else
-        echo "  WARN: no subdomain list available; skipping takeover checks" >&2
+        echo "  WARN: no in-scope subdomain list available; skipping takeover checks" >&2
     fi
+    rm -f "$SCOPED_SUBS_FILE"
 else
     echo "[1-4/5] Skipping nuclei scans (nuclei not installed)"
 fi

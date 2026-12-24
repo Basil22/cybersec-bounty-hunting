@@ -41,21 +41,45 @@
 Run from `~/bugbounty/targets/anthropic/` (or set `BUGBOUNTY_TARGET_DIR`):
 
 ```bash
-bash run-recon.sh anthropic.com
-bash run-analyzer.sh anthropic.com
-bash run-monitor.sh anthropic.com
+# Passive (auto-allowed) — all allowlisted roots unless roots are passed
+bash run-recon.sh --passive
+bash run-monitor.sh
+
+# Active (ask first) — full recon, analyzer, and reports
+bash run-recon.sh
+bash run-analyzer.sh
 bash run-reporter.sh anthropic.com
 ```
 
-Scripts write to the directory containing them by default. `run-recon.sh` produces both
-`live_hosts.txt` (rich httpx output) and `live_urls.txt` (plain URLs consumed by analyzer
-and monitor). Outputs go under `recon/<date>/`, `scan/<date>/`, `vulns/`, `state/`, and
-`monitor/`; reports go under `reports/`.
+Automation scope allowlist: `scope-domains.txt` (currently `anthropic.com`,
+`claude.ai`), enforced by `scope-guard.sh` before any network request and used to
+filter discovered domains/URLs. With no root arguments, `run-recon.sh`,
+`run-analyzer.sh`, and `run-monitor.sh` cover all allowlisted roots and merge
+results. `anthropic.atlassian.com` is disabled for automation until confirmed.
 
-Optional env overrides: `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`, `NMAP_TOP_PORTS`,
-`MAX_URLS`, `NUCLEI_RATE_LIMIT`, `CVE_KEYWORDS`, `CVE_LOOKBACK_DAYS`,
-`NVD_REQUEST_DELAY`, `DNS_MAX_SUBS`, `REPORTER_PROGRAM`, `REPORTER_PLATFORM`,
-`REPORTER_NAME`, `VULNS_FILE`.
+Scripts write to the directory containing them by default. `run-recon.sh` produces
+both `live_hosts.txt` (rich httpx output) and `live_urls.txt` (plain URLs consumed
+by analyzer); passive mode writes only subdomain/CT outputs and leaves active
+placeholders empty. Outputs go under `recon/<date>/`, `scan/<date>/`, `vulns/`,
+`state/`, and `monitor/`; reports go under `reports/`.
+
+Optional env overrides: `SCOPE_DOMAINS_FILE`, `BUGBOUNTY_TARGET_DIR`,
+`BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`, `NMAP_TOP_PORTS`, `MAX_URLS`,
+`NUCLEI_RATE_LIMIT`, `CVE_KEYWORDS`, `CVE_LOOKBACK_DAYS`, `NVD_REQUEST_DELAY`,
+`DNS_MAX_SUBS`, `REPORTER_PROGRAM`, `REPORTER_PLATFORM`, `REPORTER_NAME`,
+`VULNS_FILE`.
+
+## Agent Team & Approval Gating
+
+- OpenCode/Hermes use the same 6 canonical prompts in `skills/bugbounty/`
+  (`MAIN_AGENT`, `SCANNER`, `ANALYZER`, `VALIDATOR`, `MONITOR`, `REPORTER`).
+- Prose scope summary above is not the automation allowlist; scripts only scan
+  roots in `scope-domains.txt` and filter discovered assets to it.
+- Passive recon/monitor/report drafting can run automatically; full recon,
+  analyzer scans, and validator probes/PoC steps require explicit user approval.
+- Lifecycle: `lead → validated → poc_ready → reported`; agents never submit to
+  HackerOne (`platform_submitted` stays `null`; human owns final validation,
+  working PoC approval, and submission).
 
 ## Recon Commands
 

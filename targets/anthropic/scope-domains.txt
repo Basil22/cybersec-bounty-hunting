@@ -1,0 +1,10 @@
+# Anthropic bug bounty automation scope allowlist (root domains only).
+# Every runner script validates requested roots and discovered assets against
+# this file before touching the target. A target equals a root or is a
+# subdomain of one; URLs/wildcards and suffix tricks such as notanthropic.com
+# are rejected.
+#
+# Only edit this file after confirming the asset is in scope on HackerOne.
+anthropic.com
+claude.ai
+# anthropic.atlassian.com  # Uncomment only after confirming this exact asset is in scope.
