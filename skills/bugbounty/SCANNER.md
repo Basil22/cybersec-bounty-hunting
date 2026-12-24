@@ -22,20 +22,21 @@ Your job is to map the attack surface of target domains.
 ## Workflow
 1. Read target list from `~/bugbounty/targets.txt`
 2. For each target:
-   a. Run `subfinder -d <target> -silent` → save to `~/bugbounty/{target}/recon/subdomains.txt`
-   b. Run `httpx -l subdomains.txt -silent -status-code -title -tech-detect` → save to `live_hosts.txt`
-   c. Run `whatweb` on live hosts → save to `tech_stack.json`
-   d. Run `gau <target> --threads 8` → save to `endpoints.txt`
-   e. Run `nmap -Pn --top-ports 1000 -T4 --open` on live hosts → save to `ports.txt`
-   f. Check crt.sh for additional subdomains → append to subdomains.txt
-3. Deduplicate and merge all subdomains
+   a. Run `subfinder -d <target> -silent` → save to `~/bugbounty/{target}/recon/<date>/subdomains.txt`
+   b. Run `httpx -l all_subdomains.txt -silent -nc -status-code -title -tech-detect` → rich output `live_hosts.txt`; derive plain URL list `live_urls.txt`
+   c. Run `whatweb` on `live_urls.txt` → save to `tech_stack.txt`
+   d. Run `gau <target> --threads 8` and `waybackurls` → save to `endpoints.txt`
+   e. Run `nmap -Pn --top-ports 100 -T4 --open -iL live_hostnames.txt` → save to `ports.nmap`
+   f. Check crt.sh for additional subdomains → `ct_subdomains.txt`; merge into `all_subdomains.txt`
+3. Deduplicate and merge all subdomains (`all_subdomains.txt`); compute `new_subdomains.txt`
 4. Compare with previous run → note new subdomains/endpoints
-5. Write summary to `~/bugbounty/{target}/recon/summary.md`
+5. Write summary to `~/bugbounty/{target}/recon/<date>/summary.md`
 6. If new findings → send Telegram alert to Basil
 
 ## Output Format
-All findings go in `~/bugbounty/{target}/recon/` directory.
-Use JSON for structured data, Markdown for summaries.
+All findings go in `~/bugbounty/{target}/recon/<date>/` directory.
+Use plain URL lists (`live_urls.txt`) for machine input and Markdown for summaries.
+`run-recon.sh` implements this workflow; set `BUGBOUNTY_TARGET_DIR` to override output root.
 
 ## Summary Template
 ```

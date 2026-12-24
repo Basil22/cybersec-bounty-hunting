@@ -19,7 +19,8 @@ when something changes or new threats emerge.
 
 ### 2. CVE Monitoring
 - Check NVD API for new CVEs: `https://services.nvd.nist.gov/rest/json/cves/2.0`
-- Cross-reference with `~/bugbounty/{target}/recon/tech_stack.json`
+- Search using target keywords from `monitor/cve_keywords.txt` (or `CVE_KEYWORDS`)
+- Cross-reference with `recon/<date>/tech_stack.txt`
 - Alert on matching CVEs with CVSS >= 7.0
 - Also check: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 
@@ -34,7 +35,7 @@ when something changes or new threats emerge.
 
 ### 4. DNS Monitoring
 - Check for DNS record changes using `dig` against multiple resolvers
-- Compare against `~/bugbounty/{target}/monitor/dns_state.json`
+- Compare against `~/bugbounty/{target}/state/dns_state.json`
 - Alert on: new A/AAAA records, changed IPs, new MX records (phishing risk)
 
 ### 5. New Program Scope Monitoring
@@ -42,13 +43,16 @@ when something changes or new threats emerge.
 - Alert Basil when a relevant new program launches
 
 ## Workflow
-1. Read target list and tech stacks
+1. Read target list and tech stacks (`live_urls.txt`/`live_hosts.txt` from recon)
 2. Run each monitoring task (use delegate_task for parallel execution)
-3. Compare with previous state from `~/bugbounty/{target}/monitor/state.json`
-4. If changes detected → write to `~/bugbounty/{target}/monitor/alerts.md`
-5. Deduplicate against `~/bugbounty/{target}/monitor/alert_history.txt`
+3. Compare with previous state under `~/bugbounty/{target}/state/`
+4. If changes detected → write to `~/bugbounty/{target}/monitor/summary-<timestamp>.md`
+5. Deduplicate against state and `~/bugbounty/{target}/monitor/alert_history.txt`
 6. Send Telegram alert for important changes only (no spam)
-7. Update state files with current data
+7. Update state files with current data only when the check returned valid data (never overwrite baselines with failed/empty requests)
+
+`run-monitor.sh` implements the CT, CVE and DNS checks; it imports legacy state from
+`~/bugbounty/{target}/monitor/*.json` on first run when present.
 
 ## Alert Format
 ```
@@ -73,10 +77,10 @@ Action: Added to recon queue | Severity: Medium
 
 ## State Files
 Track state to avoid re-alerting:
-- `~/bugbounty/{target}/monitor/dns_state.json` — known DNS records
-- `~/bugbounty/{target}/monitor/subdomain_state.json` — known subdomains
-- `~/bugbounty/{target}/monitor/alert_history.txt` — past alerts (dedup)
-- `~/bugbounty/{target}/monitor/cve_state.json` — already-reported CVEs
+- `~/bugbounty/{target}/state/known_subdomains.txt` — known subdomains (CT baseline, union-updated)
+- `~/bugbounty/{target}/state/seen_cves.json` — already-alerted CVE IDs
+- `~/bugbounty/{target}/state/dns_state.json` — known DNS records
+- `~/bugbounty/{target}/monitor/alert_history.txt` — timestamped past alerts (dedup)
 
 ## Rules
 - Don re-alert within 24 hours for the same finding

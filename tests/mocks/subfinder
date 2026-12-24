@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Mock subfinder for offline tests.
+set -uo pipefail
+out=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="${2:-}"; shift 2 ;;
+        -d) shift 2 ;;
+        -*) shift ;;
+        *) shift ;;
+    esac
+done
+src="${MOCK_SUBFINDER_FILE:-}"
+if [ -n "$src" ] && [ -f "$src" ]; then
+    if [ -n "$out" ]; then cp "$src" "$out"; else cat "$src"; fi
+else
+    if [ -n "$out" ]; then printf 'alpha.example.com\nbeta.example.com\n' > "$out"; else printf 'alpha.example.com\nbeta.example.com\n'; fi
+fi

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Mock dig for offline tests. Reads "subdomain ip" lines from MOCK_DNS_FILE.
+set -uo pipefail
+sub="${*: -1}"
+if [ "${MOCK_DNS_FAIL:-0}" = "1" ]; then
+    exit 0
+fi
+if [ -n "${MOCK_DNS_FILE:-}" ] && [ -f "$MOCK_DNS_FILE" ]; then
+    awk -v s="$sub" '$1 == s { print $2; exit }' "$MOCK_DNS_FILE"
+fi

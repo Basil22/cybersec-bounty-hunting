@@ -1,113 +1,228 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Anthropic Bug Bounty — Vulnerability Analyzer Run Script
 # Usage: bash run-analyzer.sh [target]
 # Example: bash run-analyzer.sh anthropic.com
+#
+# Environment overrides:
+#   BUGBOUNTY_TARGET_DIR  Output target directory (default: directory containing this script)
+#   BUGBOUNTY_TOOLS_DIR   Tools directory containing path.sh (default: ~/bugbounty/tools)
+#   BUG_BOUNTY_DATE       Run date, YYYY-MM-DD (default: today)
+#   NUCLEI_RATE_LIMIT     Nuclei requests per second (default: 50)
+#
+# Inputs (from $OUTPUT_DIR/recon/<date or latest>/):
+#   live_urls.txt (preferred) or live_hosts.txt (ANSI/status output is parsed)
+# Outputs (under $OUTPUT_DIR/scan/<date>/):
+#   hosts.txt, nuclei_*.txt, manual_checks.txt, redirects.txt,
+#   manual_checks_ignored.txt, missing_headers.txt, summary.md
 
-set -e
+set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="${1:-anthropic.com}"
-DATE=$(date +%Y-%m-%d)
-OUTPUT_DIR="/home/basil/bugbounty/targets/anthropic"
+OUTPUT_DIR="${BUGBOUNTY_TARGET_DIR:-$SCRIPT_DIR}"
+DATE="${BUG_BOUNTY_DATE:-$(date +%Y-%m-%d)}"
 SCAN_DIR="$OUTPUT_DIR/scan/$DATE"
-RECON_DIR="$OUTPUT_DIR/recon/$DATE"
+TOOLS_DIR="${BUGBOUNTY_TOOLS_DIR:-$HOME/bugbounty/tools}"
+
+if [ -f "$TOOLS_DIR/path.sh" ]; then
+    # shellcheck disable=SC1091
+    source "$TOOLS_DIR/path.sh" >/dev/null 2>&1 || true
+fi
+export PATH="$PATH:$HOME/go/bin:$TOOLS_DIR"
+
+export LC_ALL=C
+
+have() { command -v "$1" >/dev/null 2>&1; }
+need() {
+    if ! have "$1"; then
+        echo "ERROR: required tool '$1' not found. See tools/INSTALL.md and source tools/path.sh." >&2
+        exit 1
+    fi
+}
+count_lines() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
+strip_ansi() { sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g'; }
+extract_urls() {
+    strip_ansi | tr -d '\r' | awk '{print $1}' \
+        | grep -E '^https?://[^[:space:]]+$' | awk '!seen[$0]++' || true
+}
+
+need curl
+need python3
+if ! have nuclei; then
+    echo "WARN: nuclei not found; CVE/exposure scans will be skipped" >&2
+fi
 
 mkdir -p "$SCAN_DIR"
 
-echo "=== VULN ANALYZER — $TARGET ==="
-echo "Date: $DATE"
-echo ""
-
-source ~/bugbounty/tools/path.sh
-
-# Check if recon data exists
-if [ ! -f "$RECON_DIR/live_hosts.txt" ]; then
-    echo "WARNING: No live_hosts.txt found for $DATE"
-    echo "Looking for most recent recon data..."
-    LATEST_RECON=$(ls -d "$OUTPUT_DIR/recon/"*/ 2>/dev/null | sort | tail -1)
+# Find recon data for this date, or fall back to the most recent run
+RECON_DIR="$OUTPUT_DIR/recon/$DATE"
+if [ ! -s "$RECON_DIR/live_urls.txt" ] && [ ! -s "$RECON_DIR/live_hosts.txt" ]; then
+    LATEST_RECON=$(find "$OUTPUT_DIR/recon" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1 || true)
     if [ -n "$LATEST_RECON" ]; then
         RECON_DIR="$LATEST_RECON"
-        echo "Using: $RECON_DIR"
+        echo "Using latest recon: $RECON_DIR"
     else
-        echo "ERROR: No recon data found. Run recon first."
+        echo "ERROR: No recon data found under $OUTPUT_DIR/recon. Run run-recon.sh first." >&2
         exit 1
     fi
 fi
 
-HOSTS_FILE="$RECON_DIR/live_hosts.txt"
-TECH_FILE="$RECON_DIR/tech_stack.txt"
+# Normalize the live host list to plain URLs
+HOSTS_FILE="$SCAN_DIR/hosts.txt"
+if [ -s "$RECON_DIR/live_urls.txt" ]; then
+    tr -d '\r' < "$RECON_DIR/live_urls.txt" | awk 'NF {print $1}' \
+        | grep -E '^https?://[^[:space:]]+$' | awk '!seen[$0]++' > "$HOSTS_FILE" || true
+else
+    extract_urls < "$RECON_DIR/live_hosts.txt" > "$HOSTS_FILE" || true
+fi
+if [ ! -s "$HOSTS_FILE" ]; then
+    echo "ERROR: No usable live hosts found in $RECON_DIR." >&2
+    exit 1
+fi
+HOST_COUNT=$(count_lines "$HOSTS_FILE")
 
-# Step 1: Nuclei CVE scanning
-echo "[1/5] Running nuclei CVE scans..."
-nuclei -l "$HOSTS_FILE" -t cves/ -severity critical,high,medium \
-  -silent -o "$SCAN_DIR/nuclei_cves.txt" 2>/dev/null || true
-CVE_COUNT=$(wc -l < "$SCAN_DIR/nuclei_cves.txt" 2>/dev/null || echo 0)
+echo "=== VULN ANALYZER — $TARGET ==="
+echo "Date: $DATE"
+echo "Recon: $RECON_DIR"
+echo "Targets: $HOST_COUNT live hosts"
+echo ""
+
+: > "$SCAN_DIR/nuclei_cves.txt"
+: > "$SCAN_DIR/nuclei_exposures.txt"
+: > "$SCAN_DIR/nuclei_misconfig.txt"
+: > "$SCAN_DIR/nuclei_takeovers.txt"
+NUCLEI_RATE="${NUCLEI_RATE_LIMIT:-50}"
+
+if have nuclei; then
+    echo "[1/5] Running nuclei CVE scans..."
+    if ! nuclei -l "$HOSTS_FILE" -t cves/ -severity critical,high,medium -rl "$NUCLEI_RATE" \
+        -silent -o "$SCAN_DIR/nuclei_cves.txt" 2>"$SCAN_DIR/nuclei_cves.err"; then
+        echo "  WARN: nuclei CVE scan exited non-zero; see nuclei_cves.err" >&2
+    fi
+
+    echo "[2/5] Running nuclei exposure scans..."
+    if ! nuclei -l "$HOSTS_FILE" -t exposures/ -rl "$NUCLEI_RATE" \
+        -silent -o "$SCAN_DIR/nuclei_exposures.txt" 2>"$SCAN_DIR/nuclei_exposures.err"; then
+        echo "  WARN: nuclei exposure scan exited non-zero; see nuclei_exposures.err" >&2
+    fi
+
+    echo "[3/5] Running nuclei misconfiguration scans..."
+    if ! nuclei -l "$HOSTS_FILE" -t misconfiguration/ -rl "$NUCLEI_RATE" \
+        -silent -o "$SCAN_DIR/nuclei_misconfig.txt" 2>"$SCAN_DIR/nuclei_misconfig.err"; then
+        echo "  WARN: nuclei misconfiguration scan exited non-zero; see nuclei_misconfig.err" >&2
+    fi
+
+    echo "[4/5] Running nuclei subdomain takeover checks..."
+    SUBS_FILE="$RECON_DIR/all_subdomains.txt"
+    [ -s "$SUBS_FILE" ] || SUBS_FILE="$RECON_DIR/live_hostnames.txt"
+    if [ -s "$SUBS_FILE" ]; then
+        if ! nuclei -l "$SUBS_FILE" -t takeovers/ -rl "$NUCLEI_RATE" \
+            -silent -o "$SCAN_DIR/nuclei_takeovers.txt" 2>"$SCAN_DIR/nuclei_takeovers.err"; then
+            echo "  WARN: nuclei takeover scan exited non-zero; see nuclei_takeovers.err" >&2
+        fi
+    else
+        echo "  WARN: no subdomain list available; skipping takeover checks" >&2
+    fi
+else
+    echo "[1-4/5] Skipping nuclei scans (nuclei not installed)"
+fi
+
+CVE_COUNT=$(count_lines "$SCAN_DIR/nuclei_cves.txt")
+EXP_COUNT=$(count_lines "$SCAN_DIR/nuclei_exposures.txt")
+MIS_COUNT=$(count_lines "$SCAN_DIR/nuclei_misconfig.txt")
+TO_COUNT=$(count_lines "$SCAN_DIR/nuclei_takeovers.txt")
 echo "  CVE findings: $CVE_COUNT"
-
-# Step 2: Exposures scanning
-echo "[2/5] Running nuclei exposure scans..."
-nuclei -l "$HOSTS_FILE" -t exposures/ -silent \
-  -o "$SCAN_DIR/nuclei_exposures.txt" 2>/dev/null || true
-EXP_COUNT=$(wc -l < "$SCAN_DIR/nuclei_exposures.txt" 2>/dev/null || echo 0)
 echo "  Exposure findings: $EXP_COUNT"
-
-# Step 3: Misconfiguration scanning
-echo "[3/5] Running nuclei misconfiguration scans..."
-nuclei -l "$HOSTS_FILE" -t misconfiguration/ -silent \
-  -o "$SCAN_DIR/nuclei_misconfig.txt" 2>/dev/null || true
-MIS_COUNT=$(wc -l < "$SCAN_DIR/nuclei_misconfig.txt" 2>/dev/null || echo 0)
 echo "  Misconfiguration findings: $MIS_COUNT"
-
-# Step 4: Subdomain takeover check
-echo "[4/5] Running subdomain takeover checks..."
-nuclei -l "$RECON_DIR/all_subdomains.txt" -t takeovers/ -silent \
-  -o "$SCAN_DIR/nuclei_takeovers.txt" 2>/dev/null || true
-TO_COUNT=$(wc -l < "$SCAN_DIR/nuclei_takeovers.txt" 2>/dev/null || echo 0)
 echo "  Takeover findings: $TO_COUNT"
+echo ""
 
-# Step 5: Manual checks with curl
+# Manual checks: compare each path response against a random catch-all baseline
 echo "[5/5] Running manual checks..."
-> "$SCAN_DIR/manual_checks.txt"
+: > "$SCAN_DIR/manual_checks.txt"
+: > "$SCAN_DIR/redirects.txt"
+: > "$SCAN_DIR/manual_checks_ignored.txt"
+: > "$SCAN_DIR/missing_headers.txt"
 
-# Check common endpoints on live hosts
 COMMON_PATHS="/.env /.git/ /.svn/ /.DS_Store /.htaccess /.htpasswd /wp-config.php.bak /config.xml /debug /phpinfo.php /server-status /server-info /actuator /actuator/env /api/swagger /api/docs /graphql /console /admin /administrator"
+BASELINE_TOKEN=".bb-baseline-$$-${RANDOM:-0}"
 
 while IFS= read -r host; do
     [ -z "$host" ] && continue
+    base="${host%/}"
+    baseline_resp=$(curl -sS -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \
+        --max-time 5 "${base}/${BASELINE_TOKEN}" 2>/dev/null || true)
+    baseline_code="${baseline_resp%% *}"
+
     for path in $COMMON_PATHS; do
-        STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "${host}${path}" 2>/dev/null || echo "000")
-        if [ "$STATUS" != "404" ] && [ "$STATUS" != "000" ] && [ "$STATUS" != "403" ]; then
-            echo "$host$path -> HTTP $STATUS" >> "$SCAN_DIR/manual_checks.txt"
-        fi
+        resp=$(curl -sS -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \
+            --max-time 5 "${base}${path}" 2>/dev/null || true)
+        [ -z "$resp" ] && continue
+        code="${resp%% *}"
+        rest="${resp#* }"
+        case "$code" in
+            000|403|404|429)
+                continue
+                ;;
+            3??)
+                printf '%s -> HTTP %s (%s)\n' "${base}${path}" "$code" "$rest" >> "$SCAN_DIR/redirects.txt"
+                ;;
+            2??)
+                if [ "$code" = "$baseline_code" ] && [ "$resp" = "$baseline_resp" ]; then
+                    printf '%s -> HTTP %s (matches catch-all baseline)\n' "${base}${path}" "$code" \
+                        >> "$SCAN_DIR/manual_checks_ignored.txt"
+                else
+                    printf '%s -> HTTP %s (%s)\n' "${base}${path}" "$code" "$rest" >> "$SCAN_DIR/manual_checks.txt"
+                fi
+                ;;
+            *)
+                printf '%s -> HTTP %s (%s)\n' "${base}${path}" "$code" "$rest" >> "$SCAN_DIR/manual_checks.txt"
+                ;;
+        esac
     done
 done < "$HOSTS_FILE"
 
-MANUAL_COUNT=$(wc -l < "$SCAN_DIR/manual_checks.txt" 2>/dev/null || echo 0)
-echo "  Manual check hits: $MANUAL_COUNT"
-
-# Check security headers
+MANUAL_COUNT=$(count_lines "$SCAN_DIR/manual_checks.txt")
+REDIRECT_COUNT=$(count_lines "$SCAN_DIR/redirects.txt")
+echo "  Manual check hits: $MANUAL_COUNT (redirects excluded: $REDIRECT_COUNT)"
 echo ""
+
+# Security header check against final response headers (follows redirects)
 echo "=== Security Header Check ==="
-> "$SCAN_DIR/missing_headers.txt"
 while IFS= read -r host; do
     [ -z "$host" ] && continue
-    HEADERS=$(curl -sI --max-time 5 "$host" 2>/dev/null || true)
-    ISSUES=""
-    echo "$HEADERS" | grep -qi "strict-transport-security" || ISSUES="$ISSUES HSTS"
-    echo "$HEADERS" | grep -qi "x-frame-options" || ISSUES="$ISSUES X-Frame-Options"
-    echo "$HEADERS" | grep -qi "x-content-type-options" || ISSUES="$ISSUES X-Content-Type-Options"
-    echo "$HEADERS" | grep -qi "content-security-policy" || ISSUES="$ISSUES CSP"
-    if [ -n "$ISSUES" ]; then
-        echo "$host missing:$ISSUES" >> "$SCAN_DIR/missing_headers.txt"
+    raw_headers=$(curl -sS -L --max-redirs 5 -D - -o /dev/null --max-time 15 "$host" 2>/dev/null || true)
+    headers=$(printf '%s\n' "$raw_headers" | tr -d '\r' | awk '
+        /^HTTP\// { block = $0 "\n"; next }
+        { block = block $0 "\n" }
+        END { printf "%s", block }
+    ')
+    if [ -z "$headers" ]; then
+        echo "  WARN: no HTTP response headers from $host" >&2
+        continue
+    fi
+    missing=""
+    printf '%s' "$headers" | grep -qiE '^strict-transport-security:' || missing="$missing HSTS"
+    printf '%s' "$headers" | grep -qiE '^x-frame-options:' || missing="$missing X-Frame-Options"
+    printf '%s' "$headers" | grep -qiE '^x-content-type-options:' || missing="$missing X-Content-Type-Options"
+    printf '%s' "$headers" | grep -qiE '^content-security-policy:' || missing="$missing CSP"
+    printf '%s' "$headers" | grep -qiE '^referrer-policy:' || missing="$missing Referrer-Policy"
+    printf '%s' "$headers" | grep -qiE '^permissions-policy:' || missing="$missing Permissions-Policy"
+    if [ -n "$missing" ]; then
+        echo "$host missing:$missing" >> "$SCAN_DIR/missing_headers.txt"
     fi
 done < "$HOSTS_FILE"
-HEADER_ISSUES=$(wc -l < "$SCAN_DIR/missing_headers.txt" 2>/dev/null || echo 0)
+HEADER_ISSUES=$(count_lines "$SCAN_DIR/missing_headers.txt")
 echo "  Missing security headers: $HEADER_ISSUES hosts affected"
+echo ""
 
-# Write summary
 TOTAL=$((CVE_COUNT + EXP_COUNT + MIS_COUNT + TO_COUNT + MANUAL_COUNT))
+
 cat > "$SCAN_DIR/summary.md" << EOF
 # Vuln Scan Summary — $TARGET
 Date: $DATE
+Recon: $RECON_DIR
+Hosts scanned: $HOST_COUNT
 
 ## Stats
 - CVE findings: $CVE_COUNT
@@ -116,25 +231,27 @@ Date: $DATE
 - Takeover findings: $TO_COUNT
 - Manual check hits: $MANUAL_COUNT
 - Missing security headers: $HEADER_ISSUES hosts
+- Redirects observed (excluded from totals): $REDIRECT_COUNT
 - **Total findings: $TOTAL**
 
 ## Critical/High Findings
-$(grep -i "critical\|high" "$SCAN_DIR/nuclei_cves.txt" "$SCAN_DIR/nuclei_exposures.txt" "$SCAN_DIR/nuclei_misconfig.txt" 2>/dev/null | head -20)
+$(grep -iE "critical|high" "$SCAN_DIR/nuclei_cves.txt" "$SCAN_DIR/nuclei_exposures.txt" "$SCAN_DIR/nuclei_misconfig.txt" 2>/dev/null | head -n 20 || true)
 
 ## Manual Check Hits
-$(cat "$SCAN_DIR/manual_checks.txt" 2>/dev/null | head -20)
+$(head -n 20 "$SCAN_DIR/manual_checks.txt" 2>/dev/null || true)
 
 ## Missing Security Headers
-$(cat "$SCAN_DIR/missing_headers.txt" 2>/dev/null | head -10)
+$(head -n 15 "$SCAN_DIR/missing_headers.txt" 2>/dev/null || true)
+
+## Redirects Observed (informational)
+$(head -n 10 "$SCAN_DIR/redirects.txt" 2>/dev/null || true)
 EOF
 
-echo ""
 echo "=== SCAN COMPLETE ==="
 echo "Total findings: $TOTAL"
 echo "Summary: $SCAN_DIR/summary.md"
 echo "All files in: $SCAN_DIR"
 
-# Alert if critical/high findings exist
 if [ "$TOTAL" -gt 0 ]; then
     echo ""
     echo "⚠️  $TOTAL FINDINGS DETECTED — Review $SCAN_DIR/summary.md"

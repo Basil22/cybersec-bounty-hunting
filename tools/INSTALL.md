@@ -33,6 +33,22 @@ Or make it permanent:
 echo 'source ~/bugbounty/tools/path.sh' >> ~/.bashrc
 ```
 
+The `run-*.sh` pipeline scripts source `path.sh` automatically when it exists at
+`~/bugbounty/tools/path.sh` and also add `~/go/bin` and `~/bugbounty/tools` to `PATH`.
+Set `BUGBOUNTY_TOOLS_DIR` if the tools directory lives elsewhere.
+
+## Pipeline Output Locations
+- Recon writes `recon/<date>/` with `live_hosts.txt` (rich httpx output) and
+  `live_urls.txt` (plain URLs consumed by analyzer/monitor).
+- Analyzer writes `scan/<date>/` with normalised `hosts.txt`, nuclei output,
+  `manual_checks.txt`, `redirects.txt`, `missing_headers.txt`, and `summary.md`.
+- Monitor writes `monitor/` summaries/alerts and `state/` baselines
+  (`known_subdomains.txt`, `seen_cves.json`, `dns_state.json`).
+- Reporter writes `reports/bug-bounty-report-<date>.md` and reads structured
+  `vulns/vulns-*.json` first, falling back to raw `scan/` output.
+- Override the output target directory with `BUGBOUNTY_TARGET_DIR`.
+- Run `bash tests/run-tests.sh` for offline checks with mocked tools.
+
 ## Updating Tools
 ```bash
 # Update Go tools

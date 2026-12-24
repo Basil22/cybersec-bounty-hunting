@@ -1,2 +1,4 @@
-# Add target domains here, one per line
-# Example: example.com
+# Bug Bounty Targets
+# Format: domain|program|platform|status|notes
+
+anthropic|Anthropic Bug Bounty|HackerOne|active|claude.ai, api.anthropic.com, console.anthropic.com

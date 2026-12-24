@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Mock nmap for offline tests.
+set -uo pipefail
+infile=""
+outfile=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -iL) infile="${2:-}"; shift 2 ;;
+        -oN) outfile="${2:-}"; shift 2 ;;
+        --top-ports) shift 2 ;;
+        *) shift ;;
+    esac
+done
+{
+    echo "# Nmap mock scan"
+    if [ -n "$infile" ] && [ -f "$infile" ]; then
+        while IFS= read -r host; do
+            [ -n "$host" ] && echo "Host: $host"
+        done < "$infile"
+    fi
+    echo "80/tcp open http"
+} > "${outfile:-/dev/stdout}"

@@ -35,33 +35,51 @@
 4. Manual validation required — no automated scanner reports
 5. Working PoC required for every submission
 
+## Runner Scripts
+
+```bash
+bash run-recon.sh anthropic.com
+bash run-analyzer.sh anthropic.com
+bash run-monitor.sh anthropic.com
+bash run-reporter.sh anthropic.com
+```
+
+Scripts write to the directory containing them by default; set `BUGBOUNTY_TARGET_DIR`
+to override. `run-recon.sh` produces both `live_hosts.txt` (rich httpx output) and
+`live_urls.txt` (plain URLs consumed by analyzer and monitor).
+
 ## Recon Commands
 
 ### Subdomain Enumeration
 subfinder -d anthropic.com -silent -o subdomains.txt
-subfinder -d claude.ai -silent -append subdomains.txt
+subfinder -d claude.ai -silent -o claude_subs.txt
+
+### Certificate Transparency
+curl -fsS --get --data-urlencode "q=%.anthropic.com" --data-urlencode "output=json" \
+  https://crt.sh/ -o crt-raw.json
+# Parsed/deduplicated into ct_subdomains.txt, then merged with subfinder results
+# into all_subdomains.txt by run-recon.sh.
 
 ### Live Host Probing
-httpx -l subdomains.txt -silent -status-code -title -tech-detect -o live_hosts.txt
+httpx -l all_subdomains.txt -silent -nc -status-code -title -tech-detect -o live_hosts.txt
+# run-recon.sh derives live_urls.txt (plain URLs) and live_hostnames.txt from it.
 
 ### Endpoint Discovery
-gau anthropic.com --threads 8 --o endpoints.txt
-waybackurls anthropic.com | anew endpoints.txt
+gau anthropic.com --threads 8 > gau_urls.txt
+waybackurls < all_subdomains.txt >> gau_urls.txt
+sort -u gau_urls.txt > endpoints.txt
 
 ### Technology Detection
 whatweb claude.ai -v
 whatweb api.anthropic.com -v
 whatweb console.anthropic.com -v
 
-### Port Scanning (Top 1000)
-nmap -Pn --top-ports 1000 -T4 --open -iL live_hosts.txt -oN ports.nmap
-
-### Certificate Transparency
-curl -s "https://crt.sh/?q=%.anthropic.com&output=json" | jq -r '.[].name_value | select(. != "*.")' | sort -u | anew ct_subdomains.txt
+### Port Scanning (Top 100 by default)
+nmap -Pn --top-ports 100 -T4 --open -iL live_hostnames.txt -oN ports.nmap
 
 ### API Endpoint Discovery
 # Check for common API paths
-httpx -l live_hosts.txt -path "/api/v1,/api/v2,/api/v3,/graphql,/swagger,/docs,/openapi.json" -silent -status-code
+httpx -l live_urls.txt -path "/api/v1,/api/v2,/api/v3,/graphql,/swagger,/docs,/openapi.json" -silent -status-code
 
 ## High-Value Targets for Vuln Analyzer
 1. claude.ai — XSS in chat, auth bypass, IDOR, file upload vulns

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Mock httpx for offline tests. Emits colorized rich lines like real httpx output.
+set -uo pipefail
+out=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="${2:-}"; shift 2 ;;
+        -l) shift 2 ;;
+        -*) shift ;;
+        *) shift ;;
+    esac
+done
+payload=$'https://alpha.example.com [\033[32m200\033[0m] [\033[36mAlpha Home\033[0m] [\033[35mCloudflare\033[0m]\nhttps://beta.example.com [\033[31m404\033[0m] [\033[36mNot Found\033[0m] [\033[35mCloudflare\033[0m]\nhttps://docs.example.com [\033[33m301\033[0m] [\033[36mMoved\033[0m] [\033[35mCloudflare\033[0m]\nhttp://preview.example.com [\033[33m301\033[0m] [\033[37mMoved Permanently\033[0m]'
+if [ -n "$out" ]; then
+    printf '%s\n' "$payload" > "$out"
+else
+    printf '%s\n' "$payload"
+fi

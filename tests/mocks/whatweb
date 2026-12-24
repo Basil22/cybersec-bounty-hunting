@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Mock whatweb for offline tests.
+set -uo pipefail
+url=""
+for arg in "$@"; do
+    case "$arg" in
+        -*) ;;
+        *) url="$arg" ;;
+    esac
+done
+echo "WhatWeb result for $url [Cloudflare,HTTP/3]"

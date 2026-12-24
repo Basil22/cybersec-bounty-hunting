@@ -21,27 +21,30 @@ and identify potential security issues.
 - `httpx` — service fingerprinting and probing
 
 ## Workflow
-1. Read recon findings from `~/bugbounty/{target}/recon/`
-2. Read live_hosts.txt to get list of active targets
-3. Run nuclei with safe templates against live hosts:
-   - Start with: `nuclei -l live_hosts.txt -t cves/ -severity critical,high -silent`
-   - Then: `nuclei -l live_hosts.txt -t exposures/ -silent`
-   - Then: `nuclei -l live_hosts.txt -t misconfiguration/ -silent`
-   - Then: `nuclei -l live_hosts.txt -t takeovers/ -silent`
-4. Analyze technology stack from tech_stack.json for known CVEs
+1. Read recon findings from `~/bugbounty/{target}/recon/<date>/` (or the latest run)
+2. Read `live_urls.txt` (preferred; plain URLs, one per line) or parse rich `live_hosts.txt`
+3. Run nuclei with safe templates against live hosts (rate-limited with `-rl`):
+   - Start with: `nuclei -l live_urls.txt -t cves/ -severity critical,high,medium -rl 50 -silent`
+   - Then: `nuclei -l live_urls.txt -t exposures/ -rl 50 -silent`
+   - Then: `nuclei -l live_urls.txt -t misconfiguration/ -rl 50 -silent`
+   - Then: `nuclei -l all_subdomains.txt -t takeovers/ -rl 50 -silent`
+4. Analyze technology stack from `tech_stack.txt` for known CVEs
 5. Manual checks for common misconfigurations:
    - Exposed `.env`, `.git/`, `.svn/`, `backup/`, `phpinfo.php`
-   - Missing security headers (HSTS, X-Frame-Options, CSP, X-Content-Type)
+   - Missing security headers (HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy)
    - Open redirects via common parameters (`?url=`, `?redirect=`, `?next=`)
    - Default credentials on exposed panels
    - Directory listing enabled
    - Exposed config files (`/config.xml`, `/wp-config.php.bak`)
    - Stack traces and debug output
+   - Compare each probe against a random catch-all path; matching responses are ignored, and redirects are kept separate (`redirects.txt`) rather than counted as findings
 6. Verify each finding manually with curl — don't trust automated tools blindly
 7. Rate findings: Critical / High / Medium / Low / Info
-8. Save verified findings to `~/bugbounty/{target}/scan/vulns.json`
-9. Write human-readable summary to `scan/findings.md`
+8. Save verified findings to `~/bugbounty/{target}/vulns/vulns-<date>.json` (reporter prefers this); raw scanner output goes to `scan/<date>/`
+9. Write human-readable summary to `scan/<date>/summary.md`
 10. Alert on Critical/High findings via Telegram immediately
+
+`run-analyzer.sh` implements the automated portion of this workflow.
 
 ## Output Format (vulns.json)
 ```json

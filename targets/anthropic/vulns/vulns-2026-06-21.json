@@ -1,0 +1,62 @@
+{
+  "target": "anthropic.com",
+  "scan_date": "2026-06-21",
+  "scan_type": "nuclei+manual",
+  "findings": [
+    {
+      "id": "001",
+      "title": "Missing all security headers on website.anthropic.com",
+      "severity": "Medium",
+      "cvss": 5.3,
+      "url": "https://website.anthropic.com",
+      "evidence": "curl -sI shows only server: cloudflare and caching headers. Missing: HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy. Webflow-hosted marketing site.",
+      "recommendation": "Add HSTS, CSP, X-Frame-Options, X-Content-Type-Options headers via Cloudflare Transform Rules or Webflow custom code.",
+      "type": "missing-security-headers",
+      "verified": true
+    },
+    {
+      "id": "002",
+      "title": "Missing all security headers on pivot.claude.ai",
+      "severity": "Medium",
+      "cvss": 5.3,
+      "url": "https://pivot.claude.ai",
+      "evidence": "curl -sI shows only server: Google Frontend, x-powered-by: Express, x-robots-tag: noindex. Missing: HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy. Express/Node.js Office add-in page.",
+      "recommendation": "Add security headers via Express middleware (helmet.js) or Google Cloud Load Balancer.",
+      "type": "missing-security-headers",
+      "verified": true
+    },
+    {
+      "id": "003",
+      "title": "Missing security headers on api.anthropic.com",
+      "severity": "Low",
+      "cvss": 3.1,
+      "url": "https://api.anthropic.com",
+      "evidence": "curl -sI shows CSP present (frame-ancestors 'none') but missing HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy.",
+      "recommendation": "Add HSTS and other security headers to API responses.",
+      "type": "missing-security-headers",
+      "verified": true
+    },
+    {
+      "id": "004",
+      "title": "Persistent 525 error on api.console.anthropic.com",
+      "severity": "Info",
+      "cvss": 0.0,
+      "url": "https://api.console.anthropic.com",
+      "evidence": "Returns Cloudflare 525 (SSL handshake error). Persistent since at least 2026-05-30. Likely internal service not configured for external access.",
+      "recommendation": "Investigate if this service should be externally accessible.",
+      "type": "service-error",
+      "verified": true
+    },
+    {
+      "id": "005",
+      "title": "Persistent 502 error on api-backend-frontend.n.anthropic.com",
+      "severity": "Info",
+      "cvss": 0.0,
+      "url": "https://api-backend-frontend.n.anthropic.com",
+      "evidence": "Returns 502 Bad Gateway. Persistent since at least 2026-05-30.",
+      "recommendation": "Investigate backend service health.",
+      "type": "service-error",
+      "verified": true
+    }
+  ]
+}

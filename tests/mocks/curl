@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Mock curl for offline tests.
+# Handles crt.sh, NVD API, endpoint probes (-w) and response headers (-D).
+set -uo pipefail
+out=""
+wfmt=""
+header_mode=0
+url=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="${2:-}"; shift 2 ;;
+        -w) wfmt="${2:-}"; shift 2 ;;
+        -D) header_mode=1; shift 2 ;;
+        --data-urlencode|--max-time|--max-redirs|--connect-timeout|-m|-H|-A|-X|-u) shift 2 ;;
+        -*) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+
+write_payload() {
+    local src="$1" fallback="$2"
+    if [ -n "$out" ] && [ "$out" != "/dev/null" ]; then
+        if [ -n "$src" ] && [ -f "$src" ]; then
+            cp "$src" "$out"
+        else
+            printf '%s\n' "$fallback" > "$out"
+        fi
+    else
+        if [ -n "$src" ] && [ -f "$src" ]; then
+            cat "$src"
+        else
+            printf '%s\n' "$fallback"
+        fi
+    fi
+}
+
+case "$url" in
+    *crt.sh*)
+        if [ "${MOCK_CRT_FAIL:-0}" = "1" ]; then
+            echo "curl: (22) mock crt.sh failure" >&2
+            exit 22
+        fi
+        write_payload "${MOCK_CRT_JSON:-}" "[]"
+        exit 0
+        ;;
+    *services.nvd.nist.gov*)
+        if [ "${MOCK_NVD_FAIL:-0}" = "1" ]; then
+            echo "curl: (22) mock NVD failure" >&2
+            exit 22
+        fi
+        write_payload "${MOCK_NVD_JSON:-}" '{"vulnerabilities":[]}'
+        exit 0
+        ;;
+esac
+
+if [ -n "$wfmt" ]; then
+    code=404
+    ctype="text/html"
+    size=20
+    case "$url" in
+        */.bb-baseline*)
+            code=200; ctype="text/html"; size=500 ;;
+        */.env)
+            code=403; ctype="text/html"; size=100 ;;
+        */.git/*)
+            code=200; ctype="text/html"; size=500 ;;
+        */admin)
+            code=401; ctype="text/html"; size=50 ;;
+        */graphql)
+            code=302; ctype="text/html"; size=0 ;;
+    esac
+    case "$wfmt" in
+        *content_type*)
+            printf '%s %s %s\n' "$code" "$ctype" "$size" ;;
+        *)
+            printf '%s\n' "$code" ;;
+    esac
+    exit 0
+fi
+
+if [ "$header_mode" -eq 1 ]; then
+    case "$url" in
+        *beta.example.com*)
+            printf 'HTTP/2 200\r\nserver: cloudflare\r\n\r\n'
+            ;;
+        *docs.example.com*)
+            # Redirect block contains HSTS/CSP, but the final response does not.
+            printf 'HTTP/2 301\r\nlocation: https://docs.example.com/home\r\nstrict-transport-security: max-age=1\r\ncontent-security-policy: default-src self\r\n\r\n'
+            printf 'HTTP/2 200\r\nserver: cloudflare\r\ncontent-type: text/html\r\n\r\n'
+            ;;
+        *)
+            printf 'HTTP/2 200\r\nserver: cloudflare\r\nstrict-transport-security: max-age=31536000\r\nx-frame-options: DENY\r\nx-content-type-options: nosniff\r\ncontent-security-policy: default-src self\r\nreferrer-policy: strict-origin-when-cross-origin\r\npermissions-policy: camera=()\r\n\r\n'
+            ;;
+    esac
+    exit 0
+fi
+
+echo "mock curl: unhandled request: $url" >&2
+exit 1

@@ -1,37 +1,74 @@
 # P5 — Anthropic Scan Results
-Date: 2026-05-30
+
+Latest snapshot: 2026-06-21 (repo snapshots summarized below; raw runtime output lives in `~/bugbounty/`).
 
 ## File Index
 
-### 📡 RECON SCOUT OUTPUT
-| File | What it contains |
-|------|------------------|
-| `recon/2026-05-30/subdomains.txt` | All 285 discovered subdomains |
-| `recon/2026-05-30/live_hosts.txt` | Live hosts with status codes, titles, tech |
-| `recon/2026-05-30/summary.md` | Recon summary with findings |
+Runner scripts and config in this directory:
+- `run-recon.sh`, `run-analyzer.sh`, `run-monitor.sh`, `run-reporter.sh`
+- `monitor/cve_keywords.txt` — NVD keywords used by the monitor
+- `scope.md` — Anthropic's in/out of scope from HackerOne
+- `recon-config.md` — Recon commands and configuration
 
-### 🔍 VULN ANALYZER OUTPUT
+### 📡 RECON SCOUT OUTPUT (runtime `recon/<date>/`)
 | File | What it contains |
 |------|------------------|
-| `scan/2026-05-30/missing_headers.txt` | Which security headers each host is missing |
-| `scan/2026-05-30/exposed_endpoints.txt` | Endpoints that returned non-404 status |
-| `scan/2026-05-30/nuclei_cves.txt` | Nuclei vulnerability scan results |
-| `scan/2026-05-30/summary.md` | Vuln assessment summary |
+| `subdomains.txt` | Subfinder results |
+| `ct_subdomains.txt` | Subdomains parsed from crt.sh |
+| `all_subdomains.txt` | Merged, deduplicated subdomains |
+| `live_hosts.txt` | Rich httpx output: status codes, titles, technologies |
+| `live_urls.txt` | Plain deduplicated live URLs (analyzer input) |
+| `live_hostnames.txt` | Bare hostnames for nmap |
+| `tech_stack.txt` | WhatWeb output per live URL |
+| `endpoints.txt` | Deduplicated historical URLs from gau/waybackurls |
+| `ports.nmap` | Open ports from nmap |
+| `new_subdomains.txt` | New subdomains compared with the previous run |
+| `summary.md` | Recon summary |
 
-### 👁️ MONITOR WATCHER OUTPUT
+### 🔍 VULN ANALYZER OUTPUT (runtime `scan/<date>/`)
 | File | What it contains |
 |------|------------------|
-| `monitor/summary-2026-05-30-1011.md` | Monitoring check results |
-| `monitor/ct_latest.txt` | Certificate Transparency domains |
-| `monitor/dns_latest.txt` | Current DNS resolution |
+| `hosts.txt` | Normalized live URLs (no ANSI, deduplicated) |
+| `nuclei_cves.txt` | Nuclei CVE scan results |
+| `nuclei_exposures.txt` | Nuclei exposure findings |
+| `nuclei_misconfig.txt` | Nuclei misconfiguration findings |
+| `nuclei_takeovers.txt` | Nuclei takeover findings |
+| `manual_checks.txt` | Manual path check hits outside catch-all baseline |
+| `redirects.txt` | Redirect responses (informational, excluded from totals) |
+| `manual_checks_ignored.txt` | Responses matching the host's catch-all baseline |
+| `missing_headers.txt` | Hosts missing recommended security headers |
+| `summary.md` | Vuln assessment summary |
 
-### 📝 REPORTER OUTPUT
+### 👁️ MONITOR WATCHER OUTPUT (runtime `monitor/` + `state/`)
 | File | What it contains |
 |------|------------------|
-| `reports/2026-05-30-findings.md` | Full bug report (ready to submit to HackerOne) |
+| `monitor/summary-<timestamp>.md` | Monitoring check results |
+| `monitor/ct_latest.txt` | Current Certificate Transparency domains |
+| `monitor/ct_new.txt` | New CT subdomains this run |
+| `monitor/cve_latest.txt` | New high CVEs this run |
+| `monitor/dns_latest.json` | Current DNS resolution sample |
+| `monitor/dns_changes.txt` | DNS changes this run |
+| `monitor/alert_history.txt` | Timestamped alert log |
+| `state/known_subdomains.txt` | Known subdomains baseline |
+| `state/seen_cves.json` | Already-alerted high CVE IDs |
+| `state/dns_state.json` | Previous DNS resolution baseline |
 
-### 📋 REFERENCE FILES
+### 📝 REPORTER OUTPUT (runtime `reports/`)
 | File | What it contains |
 |------|------------------|
+| `reports/bug-bounty-report-<date>.md` | Internal triage draft — manual validation and working PoC required before submission |
+| `vulns/vulns-*.json` | Structured findings input (preferred by reporter) |
+
+> Anthropic's program rejects AI-generated/auto-scanner reports. The reporter output is an
+> internal triage draft, not a submission-ready report.
+
+### 📋 REPO SNAPSHOTS
+| File | What it contains |
+|------|------------------|
+| `recon/latest-summary.md` | Latest recon summary snapshot (2026-06-21) |
+| `scan/latest-scan-summary.md` | Latest scan summary snapshot (2026-06-21) |
+| `monitor/latest-monitor.md` | Latest monitor summary snapshot |
+| `reports/latest-findings.md` | Latest generated report snapshot (2026-06-21) |
+| `vulns/vulns-2026-06-21.json` | Structured findings for the 2026-06-21 scan |
 | `scope.md` | Anthropic's in/out of scope from HackerOne |
 | `recon-config.md` | Recon commands and configuration |

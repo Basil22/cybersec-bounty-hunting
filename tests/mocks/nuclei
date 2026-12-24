@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Mock nuclei for offline tests. Optionally emits MOCK_NUCLEI_LINE to the -o file.
+set -uo pipefail
+out=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="${2:-}"; shift 2 ;;
+        -l|-t|-severity|-rl) shift 2 ;;
+        *) shift ;;
+    esac
+done
+if [ -n "$out" ]; then
+    : > "$out"
+    if [ -n "${MOCK_NUCLEI_LINE:-}" ]; then
+        printf '%s\n' "$MOCK_NUCLEI_LINE" >> "$out"
+    fi
+fi

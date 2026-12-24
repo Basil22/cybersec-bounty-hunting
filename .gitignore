@@ -1,1 +1,21 @@
-bugbounty/recon/\nbugbounty/scan/\nbugbounty/monitor/\nbugbounty/reports/\nbugbounty/state/\nbugbounty/targets.txt\n
+# Legacy runtime output directories
+bugbounty/recon/
+bugbounty/scan/
+bugbounty/monitor/
+bugbounty/reports/
+bugbounty/state/
+
+# Generated scan artifacts (run-*.sh default output when run from the repo)
+targets/*/recon/*/
+targets/*/scan/*/
+targets/*/state/
+targets/*/monitor/alert_history.txt
+targets/*/monitor/ct_*
+targets/*/monitor/crt-*
+targets/*/monitor/dns_*
+targets/*/monitor/cve_latest.txt
+targets/*/monitor/summary-*.md
+targets/*/monitor/crt.err
+targets/*/monitor/nvd.err
+targets/*/reports/bug-bounty-report-*.md
+targets/*/reports/findings-*.txt
