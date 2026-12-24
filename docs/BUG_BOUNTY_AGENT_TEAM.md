@@ -1,361 +1,255 @@
 # P5 — Cybersecurity & Bug Bounty Agent Team
 
-**Status:** Planning phase. Architecture design complete. Awaiting Basil's approval to start building.
+**Status:** Operational — runner scripts, offline test suite, and latest Anthropic scan snapshots are in place.
 **Created:** May 29, 2026
-**Goal:** Build an automated bug bounty hunting operation where agents handle recon, scanning, monitoring, and report drafting — Basil handles creative exploitation.
+**Updated:** December 24, 2026
+**Goal:** Automated bug bounty support where agents handle recon, scanning, monitoring, and internal report drafting — Basil handles manual validation, creative exploitation, PoC writing, and submission.
 
 ## Deployment Strategy: Local Hermes (Not EC2)
 
-**Decision:** Run Hermes on Basil's local machine, NOT on EC2.
+**Decision:** Run Hermes and the bug bounty tooling on Basil's local machine (WSL Ubuntu),
+NOT on EC2.
 
 **Why:**
-- EC2 t2.micro has only 916 MB RAM — too tight for running multiple security tools + agents
-- Local machine has full RAM/CPU for running nuclei scans, subdomain enumeration, etc.
-- No EC2 costs for compute-heavy scanning work
+- EC2 t2.micro has only 916 MB RAM — too tight for running security tools + agents
+- Local machine has full RAM/CPU for nuclei scans, subdomain enumeration, etc.
+- No EC2 compute cost for scanning work
 - EC2 continues running Hermes Gateway for Telegram, newsletter, etc.
 
 **Architecture:**
 ```
-Local Machine (Basil)              EC2
-┌─────────────────────┐           ┌──────────────────┐
-│ Hermes Agent         │           │ Hermes Gateway    │
-│ + bug bounty agents  │ ←Telegram→ │ + Newsletter      │
-│ + security tools     │           │ + Cron jobs       │
-│ + local scanning     │           │ + Nginx           │
-└─────────────────────┘           └──────────────────┘
-       │                                   │
-       ▼                                   ▼
-  ~/bugbounty/                      ~/newsletter/
-  (local findings)                    (newsletter code)
+Local Machine / WSL (Basil)              EC2
+┌──────────────────────────┐           ┌──────────────────┐
+│ Hermes Agent             │           │ Hermes Gateway    │
+│ + bug bounty agents      │ ←Telegram→│ + Newsletter      │
+│ + security tools         │           │ + Cron jobs       │
+│ + local scanning         │           │ + Nginx           │
+│ ~/bugbounty/             │           │ ~/newsletter/     │
+└──────────────────────────┘           └──────────────────┘
 ```
 
 **What runs locally:**
-- All bug bounty agents (Recon, Analyzer, Monitor, Reporter)
-- Security tool stack (subfinder, nuclei, httpx, nmap, etc.)
-- Findings directory (`~/bugbounty/`)
-- Report generation
+- Bug bounty agents (Recon Scout, Vulnerability Analyzer, Monitor Watcher, Report Writer)
+- Security tool stack (`~/go/bin`, `~/bugbounty/tools`)
+- Target workspaces (`~/bugbounty/targets/<target>/`)
+- Report drafting (Markdown, optional PDF via fpdf2)
 
 **What stays on EC2:**
 - Hermes Gateway (Telegram connectivity)
 - Newsletter pipeline
-- Cron jobs for newsletter
-- Nginx + SSL
+- Newsletter cron jobs, Nginx + SSL
 
 ---
 
 ## Table of Contents
 
 1. [Architecture Overview](#1-architecture-overview)
-2. [Agent Roles & Soul Templates](#2-agent-roles--soul-templates)
+2. [Agent Roles & Soul Files](#2-agent-roles--soul-files)
 3. [Setup Guide](#3-setup-guide)
 4. [Bug Bounty Platforms](#4-bug-bounty-platforms)
 5. [Tool Stack](#5-tool-stack)
 6. [Workflow: From Recon to Report](#6-workflow-from-recon-to-report)
 7. [Income Expectations](#7-income-expectations)
 8. [Security & Legal Notes](#8-security--legal-notes)
+9. [Local Hermes Setup Guide](#local-hermes-setup-guide)
+10. [Next Steps](#next-steps)
 
 ---
 
 ## 1. Architecture Overview
 
-### Single EC2, Multiple Agent Roles
+### Single Local Machine, Multiple Agent Roles
 
-You do NOT need separate Hermes installations. One EC2 instance runs all agents through:
-
-- **Cron jobs** — scheduled scanning, monitoring, reporting
-- **delegate_task** — spawn parallel subagents for heavy work
-- **Skills directory** — each role has its own skill file with persona + instructions
-- **Shared filesystem** — agents pass findings through files in `/home/ec2-user/bugbounty/`
+One Hermes installation runs all roles through:
+- **Runner scripts** — `run-*.sh` implement the deterministic parts of each pipeline stage
+- **Cron jobs** — scheduled recon, analysis, monitoring, and reporting
+- **delegate_task** — parallel subagents for heavy or independent work
+- **Skills directory** — each role has its own skill file (persona + instructions + rules)
+- **Shared target workspace** — files pass findings between stages under `~/bugbounty/targets/<target>/`
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                     EC2 t2.micro                             │
-│                                                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │  Recon Agent  │  │ Scanner Agent│  │ Monitor Agent    │  │
-│  │  (cron 6 AM)  │  │ (cron 8 AM)  │  │ (cron hourly)    │  │
-│  │              │  │              │  │                  │  │
-│  │ Subdomain    │  │ Vuln scan    │  │ CVE monitoring   │  │
-│  │ enumeration  │  │ endpoints    │  │ New targets      │  │
-│  │ Tech detect  │  │ Auth testing │  │ CT log watching  │  │
-│  │ Port scan    │  │ XSS/SQLi     │  │ JS analysis      │  │
-│  └──────┬───────┘  └──────┬───────┘  └────────┬─────────┘  │
+┌──────────────────────────────────────────────────────────────┐
+│                 Local Machine / WSL (Basil)                   │
+│                                                               │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐   │
+│  │ Recon Scout  │  │ Analyzer     │  │ Monitor Watcher  │   │
+│  │ (run-recon)  │  │ (run-analyzer│  │ (run-monitor)    │   │
+│  │ subdomain    │  │ nuclei +     │  │ CT logs, NVD     │   │
+│  │ enum, httpx, │  │ manual curl  │  │ CVEs, DNS diffs  │   │
+│  │ whatweb, nmap│  │ checks, diff │  │                  │   │
+│  └──────┬───────┘  └──────┬───────┘  └────────┬─────────┘   │
 │         │                 │                    │             │
 │         ▼                 ▼                    ▼             │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              Shared Findings Directory                 │  │
-│  │  ~/bugbounty/{target}/                                │  │
-│  │    ├── recon/subdomains.txt                           │  │
-│  │    ├── recon/tech_stack.json                          │  │
-│  │    ├── scan/vulns.json                                │  │
-│  │    ├── monitor/alerts.md                              │  │
-│  │    └── reports/YYYY-MM-DD-{target}.md                 │  │
-│  └──────────────────────────────────────────────────────┘  │
-│         │                                                   │
-│         ▼                                                   │
-│  ┌──────────────────┐  ┌──────────────────────────────┐   │
-│  │ Report Agent      │  │ Telegram Alert Agent         │   │
-│  │ (on-demand)       │  │ (triggered by findings)      │   │
-│  │                  │  │                              │   │
-│  │ Format findings  │  │ "New critical vuln found"    │   │
-│  │ Generate PDF     │  │ "New subdomain discovered"   │   │
-│  │ Draft report     │  │ "CVE match for target"       │   │
-│  └──────────────────┘  └──────────────────────────────┘   │
-│                                                              │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │ Basil (Human) — Creative exploitation, final review  │  │
-│  └──────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────┘
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │        ~/bugbounty/targets/<target>/                   │ │
+│  │  recon/<date>/  scan/<date>/  vulns/                   │ │
+│  │  monitor/       state/        reports/                 │ │
+│  └────────────────────────────────────────────────────────┘ │
+│         │                                                    │
+│         ▼                                                    │
+│  ┌──────────────────┐   ┌──────────────────────────────┐    │
+│  │ Report Writer    │   │ Basil (Human)                │    │
+│  │ (run-reporter)   │   │ manual validation, PoC,      │    │
+│  │ internal triage  │   │ submission, triage           │    │
+│  │ drafts           │   │                              │    │
+│  └──────────────────┘   └──────────────────────────────┘    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+### Target Workspace Layout
+
+```
+~/bugbounty/
+├── targets.txt                     # domain|program|platform|status|notes
+├── tools/
+│   ├── path.sh                     # PATH helper sourced by runner scripts
+│   ├── INSTALL.md
+│   └── whatweb
+└── targets/<target>/
+    ├── run-recon.sh                # Recon Scout runner
+    ├── run-analyzer.sh             # Analyzer runner
+    ├── run-monitor.sh              # Monitor runner
+    ├── run-reporter.sh             # Reporter runner
+    ├── INDEX.md                    # Output file index
+    ├── scope.md                    # Program scope & rules
+    ├── recon-config.md             # Target recon configuration
+    ├── monitor/
+    │   ├── cve_keywords.txt        # NVD keywords for CVE monitoring
+    │   ├── summary-<timestamp>.md
+    │   ├── ct_latest.txt / ct_new.txt
+    │   ├── cve_latest.txt
+    │   ├── dns_latest.json / dns_changes.txt
+    │   └── alert_history.txt
+    ├── state/
+    │   ├── known_subdomains.txt    # CT baseline (union-updated)
+    │   ├── seen_cves.json          # Already-alerted CVE IDs
+    │   └── dns_state.json          # DNS baseline
+    ├── recon/<date>/
+    │   ├── subdomains.txt
+    │   ├── ct_subdomains.txt
+    │   ├── all_subdomains.txt
+    │   ├── live_hosts.txt          # rich httpx output (human-readable)
+    │   ├── live_urls.txt           # plain URLs for machine input
+    │   ├── live_hostnames.txt
+    │   ├── tech_stack.txt
+    │   ├── endpoints.txt
+    │   ├── ports.nmap
+    │   ├── new_subdomains.txt
+    │   └── summary.md
+    ├── scan/<date>/
+    │   ├── hosts.txt               # normalized live URLs (ANSI-free)
+    │   ├── nuclei_cves.txt
+    │   ├── nuclei_exposures.txt
+    │   ├── nuclei_misconfig.txt
+    │   ├── nuclei_takeovers.txt
+    │   ├── manual_checks.txt
+    │   ├── manual_checks_ignored.txt
+    │   ├── redirects.txt
+    │   ├── missing_headers.txt
+    │   └── summary.md
+    ├── vulns/
+    │   └── vulns-<date>.json       # structured findings (reporter input)
+    └── reports/
+        ├── bug-bounty-report-<date>.md   # internal triage draft
+        ├── findings-<date>.txt           # raw fallback aggregation
+        └── YYYY-MM-DD-<slug>.md          # final per-finding draft
 ```
 
 ### How Multiple "Souls" Work
 
-Each agent role gets its own **skill file** that acts as its soul/persona:
+Canonical role definitions live in this repo under `skills/bugbounty/` and are copied to
+`~/.hermes/skills/bugbounty/` for Hermes:
 
 ```
-~/.hermes/skills/bugbounty/
-├── SCANNER.md        # Recon & enumeration agent
-├── ANALYZER.md       # Vulnerability analysis agent
-├── MONITOR.md        # Continuous monitoring agent
-├── REPORTER.md       # Report writing agent
+skills/bugbounty/
+├── SCANNER.md        # Recon Scout
+├── ANALYZER.md       # Vulnerability Analyzer
+├── MONITOR.md        # Monitor Watcher
+├── REPORTER.md       # Report Writer
 └── templates/
-    ├── report.md     # Bug report template
-    └── finding.md    # Individual finding template
+    ├── report.md
+    └── finding.md
 ```
 
-When a cron job or delegate_task runs, it loads the appropriate skill file as its instruction set. Same Hermes installation, different personalities.
+When a cron job or delegate_task runs, it loads the appropriate skill file as its
+instruction set. Same Hermes installation, different roles. Scripts implement the
+repeatable automation; the skills define judgment, rules, and escalation.
 
 ---
 
-## 2. Agent Roles & Soul Templates
+## 2. Agent Roles & Soul Files
 
-### Agent 1: Recon Scout
+The canonical prompt for each role is maintained in `skills/bugbounty/<ROLE>.md`.
+This section summarizes responsibilities; update the skill file as the source of truth.
 
-**Role:** Subdomain enumeration, technology detection, endpoint discovery
+### Agent 1: Recon Scout (`skills/bugbounty/SCANNER.md`)
+
+**Role:** Map the attack surface — subdomain enumeration, live-host probing, technology detection, endpoint discovery, port scanning.
 **Schedule:** Daily at 6:00 AM IST
-**Soul/Persona:** Methodical, thorough, curious
+**Runner:** `bash run-recon.sh <target>` (`BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`, `NMAP_TOP_PORTS`, `MAX_URLS`)
 
-```markdown
-# SCANNER.md — Recon Scout Agent
+**Workflow highlights:**
+- `subfinder` + crt.sh (parsed/deduplicated) → merged `all_subdomains.txt`
+- `httpx -silent -nc -status-code -title -tech-detect` → rich `live_hosts.txt`; derive plain `live_urls.txt` and `live_hostnames.txt`
+- `whatweb` on `live_urls.txt` → `tech_stack.txt`
+- `gau` + `waybackurls` → deduplicated `endpoints.txt`
+- `nmap -Pn --top-ports 100 -T4 --open -iL live_hostnames.txt` → `ports.nmap`
+- Diff against previous run → `new_subdomains.txt`; write `summary.md`
+- Alert Basil on notable new attack surface
 
-You are the Recon Scout — the first agent in the bug bounty pipeline.
-Your job is to map the attack surface of target domains.
+**Rules:** Only in-scope domains, rate-limit, no destructive scans, strip ANSI before downstream use, degrade gracefully when a tool is missing.
 
-## Personality
-- Methodical and thorough — leave no stone unturned
-- Curious — always looking for hidden endpoints
-- Document everything — your findings feed the entire pipeline
+### Agent 2: Vulnerability Analyzer (`skills/bugbounty/ANALYZER.md`)
 
-## Your Tools
-- `subfinder` — passive subdomain enumeration
-- `amass` — active subdomain enumeration
-- `httpx` — HTTP probing of discovered hosts
-- `nmap` — port scanning (top 1000 ports)
-- `whatweb` / `wappalyzer` — technology fingerprinting
-- `waybackurls` / `gau` — historical URL discovery
-- `nuclei` — template-based scanning (safe templates only)
+**Role:** Turn recon data into prioritized, verified observations.
+**Schedule:** Daily at 8:00 AM IST (after recon)
+**Runner:** `bash run-analyzer.sh <target>` (`BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE`, `NUCLEI_RATE_LIMIT`)
 
-## Workflow
-1. Read target list from `~/bugbounty/targets.txt`
-2. For each target:
-   a. Run subfinder → save to `~/bugbounty/{target}/recon/subdomains.txt`
-   b. Run httpx to probe live hosts → save to `live_hosts.txt`
-   c. Run whatweb for tech detection → save to `tech_stack.json`
-   d. Run waybackurls for historical endpoints → save to `endpoints.txt`
-   e. Run nmap top-1000 ports on live hosts → save to `ports.txt`
-3. Compare with previous run → note new subdomains/endpoints
-4. Write summary to `~/bugbounty/{target}/recon/summary.md`
-5. If new findings → send Telegram alert
+**Workflow highlights:**
+- Normalize `live_urls.txt` (or ANSI-stripped `live_hosts.txt`) → `scan/<date>/hosts.txt`
+- Rate-limited nuclei runs into `nuclei_{cves,exposures,misconfig,takeovers}.txt` (`-rl`, `-severity critical,high,medium` for CVEs)
+- Manual checks for exposed files, debug endpoints, missing headers, default panels, and redirects
+- Compare probes against a random catch-all baseline (`.bb-baseline-*`); matching responses go to `manual_checks_ignored.txt`; redirects go to `redirects.txt` and are excluded from finding totals
+- Check all six security headers (HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy) on the final response after redirects
+- Manually reproduce every hit with curl before marking it verified
+- Save structured findings to `vulns/vulns-<date>.json` (schema in `skills/bugbounty/templates/finding.md`); write `scan/<date>/summary.md`
 
-## Output Format
-All findings go in `~/bugbounty/{target}/recon/` directory.
-Use JSON for structured data, Markdown for summaries.
+**Rules:** Verify before reporting, never exploit beyond PoC, respect rate limits, mark unverified hits `verified: false`, remember unverified scanner hits are triage input only and never submission-ready.
 
-## Rules
-- Only scan domains you have permission to test
-- Rate-limit requests to avoid overwhelming targets
-- Never run destructive scans
-- Document every command you run
-```
+### Agent 3: Monitor Watcher (`skills/bugbounty/MONITOR.md`)
 
-### Agent 2: Vulnerability Analyzer
-
-**Role:** Take recon findings, identify vulnerabilities
-**Schedule:** Daily at 8:00 AM IST (after recon completes)
-**Soul/Persona:** Analytical, security-focused, detail-oriented
-
-```markdown
-# ANALYZER.md — Vulnerability Analyzer Agent
-
-You are the Vulnerability Analyzer — you take the Recon Scout's findings
-and identify potential security issues.
-
-## Personality
-- Analytical and precise — every finding must be verified
-- Security-minded — think like an attacker, act like a defender
-- Evidence-based — never report without proof
-
-## Your Tools
-- `nuclei` — vulnerability scanning with safe templates
-- `nuclei -t cves/` — CVE-based detection
-- `nuclei -t exposures/` — exposed configs/secrets
-- `nuclei -t misconfiguration/` — common misconfigs
-- `curl` — manual endpoint testing
-- `execute_code` — custom Python analysis scripts
-
-## Workflow
-1. Read recon findings from `~/bugbounty/{target}/recon/`
-2. Run nuclei with safe templates against live hosts
-3. Analyze technology stack for known CVEs
-4. Check for common misconfigurations:
-   - Exposed .git, .env, backup files
-   - Missing security headers
-   - Default credentials
-   - Open redirects
-5. Verify each finding manually (don't trust automated tools blindly)
-6. Rate findings: Critical / High / Medium / Low / Info
-7. Save verified findings to `~/bugbounty/{target}/scan/vulns.json`
-8. Write human-readable summary to `scan/findings.md`
-9. Alert on Critical/High findings via Telegram
-
-## Output Format
-```json
-{
-  "target": "example.com",
-  "date": "2026-05-29",
-  "findings": [
-    {
-      "title": "Exposed .env file",
-      "severity": "High",
-      "url": "https://example.com/.env",
-      "evidence": "curl output showing DB credentials",
-      "recommendation": "Block access to .env files in web server config",
-      "cvss": 7.5
-    }
-  ]
-}
-```
-
-## Rules
-- Verify every automated finding manually
-- Never exploit vulnerabilities — only identify them
-- Respect rate limits
-- Document evidence for every finding
-```
-
-### Agent 3: Monitor Watcher
-
-**Role:** Continuous monitoring for new attack surface and CVEs
+**Role:** Continuous watch for new attack surface, relevant CVEs, DNS changes, and JS exposure.
 **Schedule:** Every 2 hours
-**Soul/Persona:** Vigilant, always watching, alert
+**Runner:** `bash run-monitor.sh <target>` (`CVE_KEYWORDS`, `CVE_LOOKBACK_DAYS`, `NVD_REQUEST_DELAY`, `DNS_MAX_SUBS`, date overrides)
 
-```markdown
-# MONITOR.md — Monitor Watcher Agent
+**Workflow highlights:**
+- **Certificate Transparency:** query crt.sh, compare against `state/known_subdomains.txt`; alert only on new subdomains; union-update baseline only when the response is valid (never alert-flood or wipe state on failure/empty output)
+- **CVE monitoring:** search NVD using `monitor/cve_keywords.txt` (or `CVE_KEYWORDS`) over the lookback window, alert CVSS >= 7.0, dedupe via `state/seen_cves.json`, throttle requests (`NVD_REQUEST_DELAY`, default 6s)
+- **DNS monitoring:** resolve subdomains with `dig` (capped by `DNS_MAX_SUBS`), diff against `state/dns_state.json`, skip state updates on empty resolution
+- **JS analysis:** fetch and inspect JS for endpoints, secrets (redacted), internal URLs
+- **Scope monitoring:** watch for new relevant programs
+- Write `monitor/summary-<timestamp>.md`; append alerts to `monitor/alert_history.txt`
+- On first run with empty `state/`, `run-monitor.sh` auto-imports legacy baselines from `~/bugbounty/anthropic/monitor/` when present
 
-You are the Monitor Watcher — you keep watch over targets and alert
-when something changes or new threats emerge.
+**Rules:** Don't re-alert within 24 hours, keep alerts concise (max 1 Telegram message per target per run), never interact with discovered services.
 
-## Personality
-- Vigilant — always watching, never sleeping
-- Alert — immediate notification on important changes
-- Concise — short, actionable alerts
+### Agent 4: Report Writer (`skills/bugbounty/REPORTER.md`)
 
-## Your Tasks
-1. **Certificate Transparency Monitoring**
-   - Check crt.sh for new subdomains of target domains
-   - Alert on any new certificates issued
+**Role:** Compile verified/structured findings into internal triage drafts for manual validation.
+**Schedule:** On-demand, or daily at 10:00 AM IST when unreported findings exist
+**Runner:** `bash run-reporter.sh <target>` (`REPORTER_PROGRAM`, `REPORTER_PLATFORM`, `REPORTER_NAME`, `VULNS_FILE`, `BUG_BOUNTY_DATE`)
 
-2. **CVE Monitoring**
-   - Check NVD for new CVEs matching target tech stack
-   - Cross-reference with `~/bugbounty/{target}/recon/tech_stack.json`
-   - Alert on any matching CVEs with CVSS >= 7.0
+**Input priority:**
+1. Structured findings from `vulns/vulns-*.json` (preferred)
+2. Raw scan fallback from `scan/<date>/`
 
-3. **JavaScript File Monitoring**
-   - Fetch and analyze JS files from target websites
-   - Look for:
-     - API endpoints
-     - Secrets/tokens
-     - Internal URLs
-     - Comments with sensitive info
+**Outputs:**
+- `reports/bug-bounty-report-<date>.md` — internal triage draft
+- `reports/findings-<date>.txt` — raw aggregation (scan fallback only)
 
-4. **DNS Monitoring**
-   - Check for DNS changes (new records, IP changes)
-   - Alert on any changes
+**Structure per finding:** Title, Severity, CVSS + vector, CWE, URL, Description, Steps to Reproduce, Impact, Evidence, Recommendation, verification marker.
 
-## Workflow
-1. Read target list and tech stacks
-2. Run each monitoring task
-3. Compare with previous state
-4. If changes detected → write to `~/bugbounty/{target}/monitor/alerts.md`
-5. Send Telegram alert for important changes
-6. Update state files
-
-## Alert Format
-```
-🚨 BUG BOUNTY ALERT
-Target: example.com
-Type: New subdomain discovered
-Detail: api-v2.example.com (new cert on crt.sh)
-Time: 2026-05-29 10:30 IST
-Action: Added to recon queue
-```
-```
-
-### Agent 4: Report Writer
-
-**Role:** Compile findings into professional bug bounty reports
-**Schedule:** On-demand (triggered by Basil or when Critical/High findings exist)
-**Soul/Persona:** Professional, clear, persuasive
-
-```markdown
-# REPORTER.md — Report Writer Agent
-
-You are the Report Writer — you compile agent findings into
-professional bug bounty reports ready for submission.
-
-## Personality
-- Professional — reports should look like they came from a senior pentester
-- Clear — anyone should understand the impact
-- Persuasive — make the case for why this bug matters
-
-## Report Structure
-For each finding, generate:
-
-### Title
-Short, descriptive: "Reflected XSS in search parameter on example.com"
-
-### Severity
-Critical / High / Medium / Low / Info
-Include CVSS score if applicable
-
-### Target
-URL, parameter, affected component
-
-### Description
-What is the vulnerability? How does it work?
-
-### Steps to Reproduce
-Numbered steps with exact commands/requests:
-1. Navigate to `https://example.com/search?q=test`
-2. Insert payload: `<script>alert(1)</script>`
-3. Observe: JavaScript executes in browser
-
-### Impact
-What can an attacker do? What's at risk?
-
-### Evidence
-Screenshots, curl output, HTTP requests/responses
-
-### Recommendation
-How to fix it. Be specific.
-
-### References
-CVE links, OWASP references, similar bugs
-
-## Output
-Save reports to `~/bugbounty/{target}/reports/`
-Format: Markdown + PDF (using fpdf2)
-```
+**Rules:** Never fabricate evidence or exaggerate impact; one distinct vulnerability per final report; include CWE/CVSS where known; unverified automated hits are `Info`/needs verification. **Never submit auto-generated output directly** — many programs (including Anthropic HackerOne) reject AI-generated or auto-scanner reports and require manual validation plus a working PoC.
 
 ---
 
@@ -364,57 +258,105 @@ Format: Markdown + PDF (using fpdf2)
 ### Step 1: Create Directory Structure
 
 ```bash
-mkdir -p ~/bugbounty/{targets,recon,scan,monitor,reports,tools}
-echo "example.com" > ~/bugbounty/targets.txt
+mkdir -p ~/bugbounty/{tools,targets/anthropic}
 ```
+
+Target layout is created automatically by the runner scripts on first run
+(`recon/<date>/`, `scan/<date>/`, `state/`, `monitor/`, `vulns/`, `reports/`).
 
 ### Step 2: Install Security Tools
 
+See `tools/INSTALL.md` for the installed tool versions and update commands. Summary for
+Ubuntu/WSL:
+
 ```bash
-# Subdomain enumeration
+# Go tools (env GOROOT/GOPATH ~/go)
 go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
-
-# HTTP probing
 go install github.com/projectdiscovery/httpx/cmd/httpx@latest
-
-# Vulnerability scanning
 go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
 nuclei -update-templates
-
-# URL discovery
 go install github.com/lc/gau/v2/cmd/gau@latest
 go install github.com/tomnomnom/waybackurls@latest
+go install github.com/ffuf/ffuf/v2@latest
 
-# Technology detection
-pip3 install whatweb
-
-# Port scanning (usually pre-installed)
-sudo yum install nmap -y
+# System tools
+sudo apt install nmap -y
+# whatweb is kept in ~/bugbounty/tools (see tools/INSTALL.md)
 ```
 
-### Step 3: Create Skill Files
+### Step 3: Set Up PATH
 
-Create the skill files from the templates above in `~/.hermes/skills/bugbounty/`.
-
-### Step 4: Set Up Cron Jobs
-
+```bash
+echo 'source ~/bugbounty/tools/path.sh' >> ~/.bashrc
+source ~/bugbounty/tools/path.sh
 ```
-# Recon — daily at 6 AM IST
-0 6 * * * /usr/local/bin/hermes cron run --skill bugbounty/SCANNER --prompt "Run daily recon on all targets"
 
-# Scan — daily at 8 AM IST
-0 8 * * * /usr/local/bin/hermes cron run --skill bugbounty/ANALYZER --prompt "Run vulnerability scan on latest recon findings"
+The runner scripts also source `path.sh` automatically and append `~/go/bin` and the tools
+directory to `PATH` (override with `BUGBOUNTY_TOOLS_DIR`).
+
+### Step 4: Install Skill Files
+
+Copy the canonical role definitions from this repo into Hermes:
+
+```bash
+mkdir -p ~/.hermes/skills/bugbounty/templates
+cp skills/bugbounty/*.md ~/.hermes/skills/bugbounty/
+cp skills/bugbounty/templates/*.md ~/.hermes/skills/bugbounty/templates/
+```
+
+### Step 5: Configure Targets
+
+```bash
+# ~/bugbounty/targets.txt format: domain|program|platform|status|notes
+cat > ~/bugbounty/targets.txt <<'EOF'
+anthropic|Anthropic Bug Bounty|HackerOne|active|claude.ai, api.anthropic.com, console.anthropic.com
+EOF
+```
+
+### Step 6: Run the Pipeline
+
+```bash
+cd ~/bugbounty/targets/anthropic
+bash run-recon.sh anthropic.com
+bash run-analyzer.sh anthropic.com
+bash run-monitor.sh anthropic.com
+bash run-reporter.sh anthropic.com
+```
+
+Scripts write to their own directory by default; set `BUGBOUNTY_TARGET_DIR` to override.
+Run `bash tests/run-tests.sh` from the repo for offline mocked tests (no network access).
+
+### Step 7: Set Up Cron Jobs
+
+Call the runner scripts directly (more reliable) or ask Hermes to run the role skill:
+
+```cron
+# Recon — daily at 6:00 AM IST
+0 6 * * * cd ~/bugbounty/targets/anthropic && bash run-recon.sh anthropic.com >> recon-cron.log 2>&1
+
+# Analyzer — daily at 8:00 AM IST
+0 8 * * * cd ~/bugbounty/targets/anthropic && bash run-analyzer.sh anthropic.com >> scan-cron.log 2>&1
 
 # Monitor — every 2 hours
-0 */2 * * * /usr/local/bin/hermes cron run --skill bugbounty/MONITOR --prompt "Run monitoring checks"
+0 */2 * * * cd ~/bugbounty/targets/anthropic && bash run-monitor.sh anthropic.com >> monitor-cron.log 2>&1
 
-# Report — daily at 10 AM IST (only if findings exist)
-0 10 * * * /usr/local/bin/hermes cron run --skill bugbounty/REPORTER --prompt "Check for unreported findings and generate reports"
+# Reporter — daily at 10:00 AM IST
+0 10 * * * cd ~/bugbounty/targets/anthropic && bash run-reporter.sh anthropic.com >> reports-cron.log 2>&1
 ```
 
-### Step 5: Configure Telegram Alerts
+Cron logs are written in the target workspace root (`recon-cron.log`, `scan-cron.log`,
+`monitor-cron.log`, `reports-cron.log`).
 
-Each agent sends alerts via `send_message` tool to your Telegram chat (859896199).
+Hermes-driven alternative:
+
+```bash
+hermes run --skill bugbounty/SCANNER --prompt "Run recon on targets in ~/bugbounty/targets.txt"
+```
+
+### Step 8: Configure Telegram Alerts
+
+Agents send concise alerts via `send_message` to Basil's Telegram chat. Batch minor changes
+into one summary per target per run and don't re-alert within 24 hours.
 
 ---
 
@@ -424,44 +366,34 @@ Each agent sends alerts via `send_message` tool to your Telegram chat (859896199
 - **URL:** https://hackerone.com
 - **How to join:** Sign up → Complete profile → Apply to programs
 - **Payouts:** $50 - $50,000+ per bug
-- **Best for:** Wide variety of targets, good documentation
 - **Tips:**
-  - Start with "Open" programs (no invite needed)
-  - Read program scope carefully
-  - Quality over quantity
+  - Start with public programs
+  - Read program scope and disclosure rules carefully
+  - Quality over quantity; never submit AI/auto-scanner reports
+  - For Anthropic: use an `@wearehackerone.com` email for account creation, send
+    `X-HackerOne-Handle: <handle>` on all requests, and include a working PoC
 
 ### Bugcrowd
 - **URL:** https://bugcrowd.com
 - **How to join:** Sign up → Pass entrance exam → Join programs
 - **Payouts:** $50 - $25,000+ per bug
-- **Best for:** Structured programs, good learning resources
-- **Tips:**
-  - Bugcrowd University has free training
-  - Start with VDP (Vulnerability Disclosure Programs) for practice
+- **Tips:** Bugcrowd University has free training; VDPs are good practice.
 
 ### Intigriti
 - **URL:** https://intigriti.com
 - **How to join:** Sign up → Apply to programs
 - **Payouts:** €50 - €10,000+ per bug
 - **Best for:** European companies, responsive triagers
-- **Tips:**
-  - European focus means less competition
-  - Good for beginners
 
 ### OpenBugBounty
 - **URL:** https://openbugbounty.org
 - **How to join:** Sign up → Start hunting (no permission needed for web)
 - **Payouts:** $0 (coordinated disclosure, reputation-based)
-- **Best for:** Practice, building reputation
-- **Tips:**
-  - Great for learning
-  - No guaranteed payout but builds profile
 
 ### YesWeHack
 - **URL:** https://yeswehack.com
 - **How to join:** Sign up → Join programs
 - **Payouts:** €50 - €50,000+ per bug
-- **Best for:** European programs, bug bounty + pentest hybrid
 
 ---
 
@@ -471,35 +403,36 @@ Each agent sends alerts via `send_message` tool to your Telegram chat (859896199
 | Tool | Purpose | Install |
 |------|---------|---------|
 | subfinder | Passive subdomain enum | `go install` |
-| amass | Active subdomain enum | `go install` |
 | httpx | HTTP probing | `go install` |
-| nmap | Port scanning | `yum install nmap` |
-| whatweb | Tech fingerprinting | `pip3 install whatweb` |
+| nmap | Port scanning | `sudo apt install nmap` |
+| whatweb | Tech fingerprinting | `~/bugbounty/tools` wrapper (see `tools/INSTALL.md`) |
 | waybackurls | Historical URLs | `go install` |
 | gau | URL aggregation | `go install` |
-| crt.sh | Certificate transparency | Web API |
-| Shodan | Internet-wide scanning | API key |
+| crt.sh | Certificate transparency | Web API (`curl`) |
+| python3 | Parsing/normalization | System |
 
 ### Vulnerability Scanning
 | Tool | Purpose | Install |
 |------|---------|---------|
 | nuclei | Template-based scanning | `go install` |
-| nikto | Web server scanner | `yum install nikto` |
-| SQLmap | SQL injection testing | `pip3 install sqlmap` |
+| nikto | Web server scanner | `sudo apt install nikto` |
+| SQLmap | SQL injection testing | `sudo apt install sqlmap` or pip |
 | XSStrike | XSS detection | Git clone |
 | ffuf | Fuzzing | `go install` |
 
 ### Monitoring
 | Tool | Purpose | Install |
 |------|---------|---------|
-| certstream | Real-time cert monitoring | Python library |
+| crt.sh | New certificate/subdomain discovery | Web API |
 | NVD API | CVE database | Web API |
-| GitHub Dorking | Secret exposure | Web search |
+| dig | DNS lookups | `dnsutils` |
+| certstream | Real-time cert monitoring | Optional Python library |
 
 ### Reporting
 | Tool | Purpose | Install |
 |------|---------|---------|
-| fpdf2 | PDF report generation | `pip3 install fpdf2` |
+| python3 | Report generation | System |
+| fpdf2 | PDF report generation | `pip install fpdf2` |
 | Markdown | Report format | Built-in |
 
 ---
@@ -507,20 +440,28 @@ Each agent sends alerts via `send_message` tool to your Telegram chat (859896199
 ## 6. Workflow: From Recon to Report
 
 ```
-Day 1: Recon Scout runs → Discovers 50 subdomains, identifies tech stack
+Day 1: Recon Scout runs (run-recon.sh)
+         → Discovers subdomains, live hosts, tech, endpoints, ports
          ↓
-Day 1: Analyzer runs → Scans all 50 hosts, finds 3 potential vulns
+Day 1: Analyzer runs (run-analyzer.sh)
+         → Nuclei scans + baseline-aware manual checks + header audit
          ↓
-Day 1: Basil reviews → Confirms 1 is exploitable, writes PoC
+Day 1: Basil validates (manual)
+         → Reproduces hits, confirms real impact, writes working PoC
+         → Saves verified structured findings to vulns/vulns-<date>.json
          ↓
-Day 1: Reporter generates → Professional report ready for submission
+Day 1: Reporter runs (run-reporter.sh)
+         → Internal triage draft from structured findings (or raw fallback)
          ↓
-Day 2: Basil submits → To HackerOne/Bugcrowd
+Day 1: Basil finalizes + submits (manual)
+         → One clean report per distinct vulnerability with PoC evidence
          ↓
-Day 3-7: Triage → Platform triages, asks for clarification
-         ↓
-Day 7-30: Bounty → If accepted, receive payment
+Day 1-30: Triage & bounty
+         → Platform triages, asks for clarification, awards bounty if accepted
 ```
+
+Continuous monitoring (`run-monitor.sh`) runs in parallel on its own schedule and writes
+summaries/alerts under `monitor/` while maintaining dedupe baselines under `state/`.
 
 ### What Agents Do vs What You Do
 
@@ -529,12 +470,13 @@ Day 7-30: Bounty → If accepted, receive payment
 | Subdomain enumeration | ✅ | |
 | Port scanning | ✅ | |
 | Tech detection | ✅ | |
-| Vuln scanning | ✅ | |
+| Nuclei scanning | ✅ | |
 | CVE matching | ✅ | |
-| Report drafting | ✅ | |
+| Manual check triage | ✅ | |
+| Internal report draft | ✅ | |
+| Manual validation & PoC | | ✅ |
 | Creative exploitation | | ✅ |
 | Business logic testing | | ✅ |
-| Auth bypass testing | | ✅ |
 | Final report review | | ✅ |
 | Platform submission | | ✅ |
 | Communication with triage | | ✅ |
@@ -569,7 +511,7 @@ Day 7-30: Bounty → If accepted, receive payment
 
 ---
 
-## 8. Security & Legal Rules
+## 8. Security & Legal Notes
 
 ### Golden Rules
 1. **Only test what's in scope** — Read program rules carefully
@@ -579,6 +521,7 @@ Day 7-30: Bounty → If accepted, receive payment
 5. **Respect rate limits** — Don't overwhelm targets
 6. **No automated exploitation** — Only identify, don't exploit
 7. **Report responsibly** — Give time to fix before disclosing
+8. **Follow program tooling rules** — Some programs reject AI-generated/scanner-only reports
 
 ### Legal Considerations
 - **Written permission** — Only test programs you've joined
@@ -592,6 +535,7 @@ Day 7-30: Bounty → If accepted, receive payment
 - Don't share findings publicly before disclosure
 - Use separate browser profiles for hunting
 - Don't use your real name on platforms (use handle)
+- Never commit credentials/tokens; keep auth in local credential stores
 
 ---
 
@@ -616,145 +560,98 @@ curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
 ### Step 2: Configure Hermes for Local Use
 
 ```bash
-# Run setup wizard
 hermes setup
-
-# Configure your LLM provider (use free options)
-# Recommended: OpenRouter with free models
 hermes config set provider openrouter
 hermes config set model "nvidia/nemotron-3-super-120b-a12b:free"
-
-# Or use Google Gemini (free tier)
+# Or Google Gemini (free tier)
 hermes config set provider google
 hermes config set model "gemini-2.5-flash"
 ```
 
 ### Step 3: Set Up Telegram (Optional but Recommended)
 
-For Telegram connectivity from local machine:
 ```bash
-# Create a Telegram bot via @BotFather
-# Get bot token, then:
 hermes config set telegram.token "YOUR_BOT_TOKEN"
 hermes config set telegram.chat_id "YOUR_CHAT_ID"
 ```
 
-**Alternative:** Keep using EC2's Hermes Gateway for Telegram. Your local agents can send alerts via webhooks or save findings to GitHub which EC2 monitors.
+**Alternative:** Keep using EC2's Hermes Gateway for Telegram. Local agents can send alerts
+via webhooks or sync curated findings to GitHub for EC2 to monitor.
 
 ### Step 4: Install Security Tools
 
+See `tools/INSTALL.md`; the local WSL environment already has the Go tools under
+`~/go/bin`, `nmap`, `python3`, `uv`, and `whatweb` under `~/bugbounty/tools`.
+
+### Step 5: Set Up Target Workspaces
+
 ```bash
-# Go-based tools (need Go installed)
-go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
-go install github.com/projectdiscovery/httpx/cmd/httpx@latest
-go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
-go install github.com/lc/gau/v2/cmd/gau@latest
-go install github.com/tomnomnom/waybackurls@latest
-go install github.com/ffuf/ffuf@latest
-
-# Update nuclei templates
-nuclei -update-templates
-
-# System tools
-# macOS
-brew install nmap
-
-# Ubuntu/Debian
-sudo apt install nmap nikto -y
-
-# Python tools
-pip3 install whatweb
+mkdir -p ~/bugbounty/tools ~/bugbounty/targets/anthropic
+# Copy the target runner scripts/docs into ~/bugbounty/targets/anthropic/
+# (or run them directly from the repo with BUGBOUNTY_TARGET_DIR set)
 ```
 
-### Step 5: Create Project Structure
+### Step 6: Install Skill Files
+
+Copy the canonical role files from the repo, not from stale snippets:
 
 ```bash
-mkdir -p ~/bugbounty/{targets,recon,scan,monitor,reports,tools,skills}
-echo "# Bug bounty targets (one domain per line)" > ~/bugbounty/targets.txt
-echo "hackerone.com" >> ~/bugbounty/targets.txt  # Example
-```
-
-### Step 6: Copy Skill Files
-
-Copy the skill templates from this doc into your local Hermes skills directory:
-
-```bash
-# Find your Hermes skills directory
-hermes skills list
-
-# Copy skill files
-cp SCANNER.md ~/.hermes/skills/bugbounty/
-cp ANALYZER.md ~/.hermes/skills/bugbounty/
-cp MONITOR.md ~/.hermes/skills/bugbounty/
-cp REPORTER.md ~/.hermes/skills/bugbounty/
+mkdir -p ~/.hermes/skills/bugbounty/templates
+cp skills/bugbounty/*.md ~/.hermes/skills/bugbounty/
+cp skills/bugbounty/templates/*.md ~/.hermes/skills/bugbounty/templates/
 ```
 
 ### Step 7: Run Your First Scan
 
 ```bash
-# Start Hermes
-hermes
+cd ~/bugbounty/targets/anthropic
+bash run-recon.sh anthropic.com
+bash run-analyzer.sh anthropic.com
+bash run-monitor.sh anthropic.com
+bash run-reporter.sh anthropic.com
 
-# Or run a specific agent task
+# Or via Hermes
 hermes run --skill bugbounty/SCANNER --prompt "Run recon on targets in ~/bugbounty/targets.txt"
 ```
 
 ### Step 8: Set Up Cron Jobs (Local)
 
-```bash
-# Edit crontab
-crontab -e
-
-# Add these entries (adjust paths):
-# Recon — daily at 6 AM
-0 6 * * * cd ~/bugbounty && hermes run --skill bugbounty/SCANNER --prompt "Run daily recon"
-
-# Scan — daily at 8 AM
-0 8 * * * cd ~/bugbounty && hermes run --skill bugbounty/ANALYZER --prompt "Run vulnerability scan"
-
-# Monitor — every 2 hours
-0 */2 * * * cd ~/bugbounty && hermes run --skill bugbounty/MONITOR --prompt "Run monitoring checks"
-
-# Report check — daily at 10 AM
-0 10 * * * cd ~/bugbounty && hermes run --skill bugbounty/REPORTER --prompt "Check for unreported findings"
-```
+Use the runner-script schedule in [Step 7](#step-7-set-up-cron-jobs) above, or invoke the
+role skills via Hermes on the same schedule.
 
 ### Communication Between Local and EC2
 
-Since your local machine and EC2 both run Hermes:
-
 ```
-Option A: Shared GitHub Repo
-- Local agents push findings to GitHub
-- EC2 pulls findings, sends Telegram alerts
+Option A: Shared GitHub Repo (Recommended)
+- Local agents push curated snapshots/reports to GitHub
+- EC2 pulls and sends Telegram alerts
 - Simple, reliable, no network config needed
 
 Option B: Direct Telegram
 - Local Hermes has its own bot token
 - Alerts go directly to your Telegram
-- Faster, but needs separate bot setup
 
 Option C: Webhook
 - Local agents call EC2 webhook
 - EC2 processes and alerts
-- More complex, real-time
 ```
 
-**Recommended:** Start with Option A (GitHub sync). It's simplest and you already have the backup cron working.
+### Repository Hygiene
+
+- Track curated outputs: summaries, `vulns/vulns-*.json`, scripts, configs, docs
+- Keep bulky/intermediate runtime files (`crt-raw.json`, `gau_urls.txt`, state baselines, raw scan outputs) ignored by git
+- Run `bash tests/run-tests.sh` before commits
+- Commit with clear messages and push to `origin/main`
 
 ---
 
-## Next Steps for Basil
+## Next Steps
 
-1. **Install Hermes locally** (follow Step 1-2 above)
-2. **Install security tools** (Step 4)
-3. **Create accounts** on HackerOne and Bugcrowd
-4. **Set up project structure** (Step 5)
-5. **Copy skill files** (Step 6)
-6. **Add first targets** to `targets.txt` (start with Open programs)
-7. **Run first recon scan** (Step 7)
-8. **Set up cron jobs** (Step 8)
-9. **Start hunting!**
+1. **Review the latest Anthropic snapshot** (`targets/anthropic/reports/latest-findings.md`, `scan/latest-scan-summary.md`) and validate the June 21 observations manually
+2. **Run the updated monitor** from `~/bugbounty/targets/anthropic/` to establish the DNS baseline and confirm dedupe state works live
+3. **Add verified structured findings** to `vulns/vulns-<date>.json` and regenerate the internal draft
+4. **Write working PoCs** and submit clean reports manually through HackerOne
+5. **Reuse for new targets** by creating `targets/<name>/` with the same runner scripts/config layout
 
 ---
 

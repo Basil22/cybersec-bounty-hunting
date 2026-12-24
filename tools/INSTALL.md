@@ -37,7 +37,7 @@ The `run-*.sh` pipeline scripts source `path.sh` automatically when it exists at
 `~/bugbounty/tools/path.sh` and also add `~/go/bin` and `~/bugbounty/tools` to `PATH`.
 Set `BUGBOUNTY_TOOLS_DIR` if the tools directory lives elsewhere.
 
-## Pipeline Output Locations
+## Pipeline Output Locations (canonical: `~/bugbounty/targets/<target>/`)
 - Recon writes `recon/<date>/` with `live_hosts.txt` (rich httpx output) and
   `live_urls.txt` (plain URLs consumed by analyzer/monitor).
 - Analyzer writes `scan/<date>/` with normalised `hosts.txt`, nuclei output,
@@ -48,6 +48,10 @@ Set `BUGBOUNTY_TOOLS_DIR` if the tools directory lives elsewhere.
   `vulns/vulns-*.json` first, falling back to raw `scan/` output.
 - Override the output target directory with `BUGBOUNTY_TARGET_DIR`.
 - Run `bash tests/run-tests.sh` for offline checks with mocked tools.
+
+Legacy layout directories under `~/bugbounty/{recon,scan,monitor,reports,state}` and
+`~/bugbounty/anthropic/` are historical/deprecated. The monitor auto-imports legacy
+baselines from `~/bugbounty/anthropic/monitor/` on first run when new state is empty.
 
 ## Updating Tools
 ```bash

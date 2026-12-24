@@ -1,5 +1,8 @@
 # Bug Report Template
 
+> Internal triage draft — manually validate every finding and include a working PoC
+> before submitting to a bug bounty program.
+
 ```markdown
 # [VULNERABILITY TITLE]
 
@@ -32,7 +35,8 @@ What is it? How does it work? Where does it occur?]
 ```
 GET /path?param=value HTTP/1.1
 Host: target.com
-C************]
+X-HackerOne-Handle: [handle]
+Cookie: [redacted]
 
 HTTP/1.1 200 OK
 Content-Type: text/html

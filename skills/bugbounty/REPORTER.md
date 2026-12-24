@@ -14,10 +14,10 @@ structured internal triage drafts for manual validation before submission.
 - Automatic: When Critical/High verified findings exist and no report has been generated in 24 hours
 
 ## Input Sources
-1. `~/bugbounty/{target}/vulns/vulns-*.json` — structured findings (preferred by `run-reporter.sh`)
-2. `~/bugbounty/{target}/scan/<date>/` — raw scan fallback (`nuclei_*.txt`, `manual_checks.txt`, `missing_headers.txt`, `redirects.txt`)
-3. `~/bugbounty/{target}/recon/<date>/summary.md` — recon context
-4. `~/bugbounty/{target}/monitor/summary-*.md` — monitoring alerts
+1. `~/bugbounty/targets/{target}/vulns/vulns-*.json` — structured findings (preferred by `run-reporter.sh`)
+2. `~/bugbounty/targets/{target}/scan/<date>/` — raw scan fallback (`nuclei_*.txt`, `manual_checks.txt`, `missing_headers.txt`, `redirects.txt`)
+3. `~/bugbounty/targets/{target}/recon/<date>/summary.md` — recon context
+4. `~/bugbounty/targets/{target}/monitor/summary-*.md` — monitoring alerts
 
 Unverified automated hits must be marked `Info` / needs verification and never presented as
 confirmed vulnerabilities. Output is an **internal triage draft**, not submission-ready:
@@ -81,7 +81,7 @@ Example (Python/Flask): Markup(q).unescape() → escape(q)
 **Severity:** [Critical/High/Medium/Low]
 **CVSS:** [score] ([vector string])
 **Discovery Date:** YYYY-MM-DD
-**Reporter:** [Basal's HackerOne/Bugcrowd handle]
+**Reporter:** [Reporter handle]
 
 ---
 
@@ -115,11 +115,12 @@ Example (Python/Flask): Markup(q).unescape() → escape(q)
 ```
 
 ## Output
-- Save to `~/bugbounty/{target}/reports/YYYY-MM-DD-{slug}.md` (one file per finding)
-- `run-reporter.sh` generates `~/bugbounty/{target}/reports/bug-bounty-report-<date>.md`
+- Save to `~/bugbounty/targets/{target}/reports/YYYY-MM-DD-{slug}.md` (one file per finding)
+- `run-reporter.sh` generates `~/bugbounty/targets/{target}/reports/bug-bounty-report-<date>.md`
   (internal triage draft) and raw fallback aggregation `findings-<date>.txt`
 - Reporter metadata comes from `REPORTER_PROGRAM`, `REPORTER_PLATFORM`, and `REPORTER_NAME`
-  environment variables (no hardcoded target/reporter identity)
+  environment variables (no hardcoded target/reporter identity); set `VULNS_FILE` to pick a
+  specific structured findings file and `BUG_BOUNTY_DATE` to set the date
 - Generate PDF using fpdf2 when requested
 
 ## Severity Classification Guide

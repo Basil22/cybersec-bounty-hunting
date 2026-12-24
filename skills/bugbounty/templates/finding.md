@@ -1,5 +1,10 @@
 # Finding Template (JSON)
 
+> Structured finding schema consumed by `run-reporter.sh` from
+> `~/bugbounty/targets/{target}/vulns/vulns-<date>.json`.
+> Set `verified: true` only after manual confirmation; unverified automated hits
+> belong in the report as `Info`/needs verification and are not submission-ready.
+
 ```json
 {
   "id": "FIND-001",
@@ -14,7 +19,7 @@
   "parameter": "q",
   "method": "GET",
   "type": "information-disclosure",
-  "verified": true,
+  "verified": false,
   "evidence": {
     "description": "curl output showing sensitive data exposure",
     "curl_command": "curl -s 'https://example.com/endpoint' | head -20",
@@ -35,7 +40,7 @@
     "https://owasp.org/www-project-top-ten/2017/A3_2017-Sensitive_Data_Exposure"
   ],
   "discovered_by": "ANALYZER agent",
-  "discovery_date": "2026-05-29",
+  "discovery_date": "YYYY-MM-DD",
   "report_generated": false,
   "platform_submitted": null,
   "bounty_awarded": null

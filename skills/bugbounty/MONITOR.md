@@ -13,15 +13,17 @@ when something changes or new threats emerge.
 
 ### 1. Certificate Transparency Monitoring
 - Query crt.sh for new subdomains: `curl "https://crt.sh/?q=%.example.com&output=json"`
-- Parse JSON output for new certificate entries
-- Compare against `~/bugbounty/{target}/recon/subdomains.txt`
-- Alert on any new certificates
+- Parse JSON output for new certificate entries (split multi-SAN values, strip `*.`)
+- Compare against `~/bugbounty/targets/{target}/state/known_subdomains.txt`
+- Alert only on genuinely new subdomains; union-update the baseline only when crt.sh returned valid data
+- A failed/empty crt.sh response must never alert on everything or wipe the baseline
 
 ### 2. CVE Monitoring
 - Check NVD API for new CVEs: `https://services.nvd.nist.gov/rest/json/cves/2.0`
 - Search using target keywords from `monitor/cve_keywords.txt` (or `CVE_KEYWORDS`)
 - Cross-reference with `recon/<date>/tech_stack.txt`
-- Alert on matching CVEs with CVSS >= 7.0
+- Alert on matching CVEs with CVSS >= 7.0 (default lookback 30 days; be mindful of NVD rate limits)
+- Deduplicate with `state/seen_cves.json`
 - Also check: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 
 ### 3. JavaScript File Analysis
@@ -35,24 +37,32 @@ when something changes or new threats emerge.
 
 ### 4. DNS Monitoring
 - Check for DNS record changes using `dig` against multiple resolvers
-- Compare against `~/bugbounty/{target}/state/dns_state.json`
+- Compare against `~/bugbounty/targets/{target}/state/dns_state.json`
 - Alert on: new A/AAAA records, changed IPs, new MX records (phishing risk)
+- Skip state updates when resolution returns no data (treat as failed check, not "all gone")
 
 ### 5. New Program Scope Monitoring
 - Check HackerOne/Bugcrowd for new public programs matching target technologies
 - Alert Basil when a relevant new program launches
 
 ## Workflow
-1. Read target list and tech stacks (`live_urls.txt`/`live_hosts.txt` from recon)
+1. Read target list and tech stacks (`recon/<date>/live_urls.txt`/`live_hosts.txt`)
 2. Run each monitoring task (use delegate_task for parallel execution)
-3. Compare with previous state under `~/bugbounty/{target}/state/`
-4. If changes detected → write to `~/bugbounty/{target}/monitor/summary-<timestamp>.md`
-5. Deduplicate against state and `~/bugbounty/{target}/monitor/alert_history.txt`
+3. Compare with previous state under `~/bugbounty/targets/{target}/state/`
+4. If changes detected → write to `~/bugbounty/targets/{target}/monitor/summary-<timestamp>.md`
+5. Deduplicate against state and append alerts to `~/bugbounty/targets/{target}/monitor/alert_history.txt`
 6. Send Telegram alert for important changes only (no spam)
 7. Update state files with current data only when the check returned valid data (never overwrite baselines with failed/empty requests)
 
-`run-monitor.sh` implements the CT, CVE and DNS checks; it imports legacy state from
-`~/bugbounty/{target}/monitor/*.json` on first run when present.
+`run-monitor.sh [target]` implements the CT, CVE and DNS checks. Environment overrides:
+- `BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE` (`YYYY-MM-DD-HHMM`)
+- `CVE_KEYWORDS` — space-separated NVD keywords (default `monitor/cve_keywords.txt`, then target label)
+- `CVE_LOOKBACK_DAYS` — NVD publication window in days (default `30`)
+- `NVD_REQUEST_DELAY` — seconds between NVD requests (default `6`; `0` disables)
+- `DNS_MAX_SUBS` — max subdomains resolved per DNS check (default `50`)
+
+On first run with empty `state/`, the script auto-imports legacy baselines from
+`~/bugbounty/anthropic/monitor/subdomain_state.json` and `cve_state.json` when present.
 
 ## Alert Format
 ```
@@ -77,13 +87,13 @@ Action: Added to recon queue | Severity: Medium
 
 ## State Files
 Track state to avoid re-alerting:
-- `~/bugbounty/{target}/state/known_subdomains.txt` — known subdomains (CT baseline, union-updated)
-- `~/bugbounty/{target}/state/seen_cves.json` — already-alerted CVE IDs
-- `~/bugbounty/{target}/state/dns_state.json` — known DNS records
-- `~/bugbounty/{target}/monitor/alert_history.txt` — timestamped past alerts (dedup)
+- `~/bugbounty/targets/{target}/state/known_subdomains.txt` — known subdomains (CT baseline, union-updated)
+- `~/bugbounty/targets/{target}/state/seen_cves.json` — already-alerted CVE IDs
+- `~/bugbounty/targets/{target}/state/dns_state.json` — known DNS records
+- `~/bugbounty/targets/{target}/monitor/alert_history.txt` — timestamped past alerts (dedup)
 
 ## Rules
-- Don re-alert within 24 hours for the same finding
+- Don't re-alert within 24 hours for the same finding
 - Keep alerts concise — Basil reads on phone
 - Batch minor changes into single summary (max 1 Telegram message per target per run)
 - Never attempt to verify or interact with discovered services — just report

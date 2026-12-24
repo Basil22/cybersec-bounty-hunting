@@ -44,5 +44,5 @@ Date: 2026-06-21
 
 ## Raw Output Locations
 - Live host probe output: `~/bugbounty/targets/anthropic/recon/2026-06-21/live_hosts.txt`
-- Merged subdomain list: `~/bugbounty/anthropic/recon/all-subdomains.txt`
-- crt.sh subdomains: `~/bugbounty/anthropic/recon/crt-subdomains.txt`
+- Merged subdomain list: `~/bugbounty/targets/anthropic/recon/2026-06-21/all_subdomains.txt`
+- crt.sh subdomains: `~/bugbounty/targets/anthropic/recon/2026-06-21/ct_subdomains.txt`

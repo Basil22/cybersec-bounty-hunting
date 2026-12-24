@@ -1,6 +1,9 @@
 # P5 — Anthropic Scan Results
 
-Latest snapshot: 2026-06-21 (repo snapshots summarized below; raw runtime output lives in `~/bugbounty/`).
+Latest snapshot: 2026-06-21 (repo snapshots summarized below; raw runtime output lives under `~/bugbounty/targets/anthropic/`).
+Canonical runtime base path: `~/bugbounty/targets/anthropic/`.
+Legacy directories under `~/bugbounty/anthropic/` and `~/bugbounty/{recon,scan,monitor,reports,state}`
+are historical/deprecated.
 
 ## File Index
 
@@ -10,7 +13,7 @@ Runner scripts and config in this directory:
 - `scope.md` — Anthropic's in/out of scope from HackerOne
 - `recon-config.md` — Recon commands and configuration
 
-### 📡 RECON SCOUT OUTPUT (runtime `recon/<date>/`)
+### 📡 RECON SCOUT OUTPUT (runtime `~/bugbounty/targets/anthropic/recon/<date>/`)
 | File | What it contains |
 |------|------------------|
 | `subdomains.txt` | Subfinder results |
@@ -25,7 +28,7 @@ Runner scripts and config in this directory:
 | `new_subdomains.txt` | New subdomains compared with the previous run |
 | `summary.md` | Recon summary |
 
-### 🔍 VULN ANALYZER OUTPUT (runtime `scan/<date>/`)
+### 🔍 VULN ANALYZER OUTPUT (runtime `~/bugbounty/targets/anthropic/scan/<date>/`)
 | File | What it contains |
 |------|------------------|
 | `hosts.txt` | Normalized live URLs (no ANSI, deduplicated) |
@@ -39,7 +42,7 @@ Runner scripts and config in this directory:
 | `missing_headers.txt` | Hosts missing recommended security headers |
 | `summary.md` | Vuln assessment summary |
 
-### 👁️ MONITOR WATCHER OUTPUT (runtime `monitor/` + `state/`)
+### 👁️ MONITOR WATCHER OUTPUT (runtime `~/bugbounty/targets/anthropic/monitor/` + `state/`)
 | File | What it contains |
 |------|------------------|
 | `monitor/summary-<timestamp>.md` | Monitoring check results |
@@ -49,20 +52,22 @@ Runner scripts and config in this directory:
 | `monitor/dns_latest.json` | Current DNS resolution sample |
 | `monitor/dns_changes.txt` | DNS changes this run |
 | `monitor/alert_history.txt` | Timestamped alert log |
+| `monitor/cve_keywords.txt` | NVD keywords for this target |
 | `state/known_subdomains.txt` | Known subdomains baseline |
 | `state/seen_cves.json` | Already-alerted high CVE IDs |
 | `state/dns_state.json` | Previous DNS resolution baseline |
 
-### 📝 REPORTER OUTPUT (runtime `reports/`)
+### 📝 REPORTER OUTPUT (runtime `~/bugbounty/targets/anthropic/reports/` + `vulns/`)
 | File | What it contains |
 |------|------------------|
 | `reports/bug-bounty-report-<date>.md` | Internal triage draft — manual validation and working PoC required before submission |
+| `reports/findings-<date>.txt` | Raw scan fallback aggregation (when no structured JSON exists) |
 | `vulns/vulns-*.json` | Structured findings input (preferred by reporter) |
 
 > Anthropic's program rejects AI-generated/auto-scanner reports. The reporter output is an
 > internal triage draft, not a submission-ready report.
 
-### 📋 REPO SNAPSHOTS
+### 📋 REPO SNAPSHOTS (curated outputs tracked in git)
 | File | What it contains |
 |------|------------------|
 | `recon/latest-summary.md` | Latest recon summary snapshot (2026-06-21) |
