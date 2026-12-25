@@ -20,8 +20,11 @@
 #   BUGBOUNTY_TOOLS_DIR   Tools directory containing path.sh (default: ~/bugbounty/tools)
 #   BUG_BOUNTY_DATE       Run date, YYYY-MM-DD (default: today)
 #   SCOPE_DOMAINS_FILE    Scope allowlist file (default: $OUTPUT_DIR/scope-domains.txt)
+#   HTTPX_THREADS         httpx concurrent threads (default: 50)
 #   NMAP_TOP_PORTS        Ports scanned by nmap (default: 100)
+#   NMAP_TIMING           nmap timing template 0-5 (default: 4)
 #   MAX_URLS              Max URLs kept per URL source (default: 50000)
+#   GAU_THREADS           gau worker threads (default: 8)
 #
 # Outputs (under $OUTPUT_DIR/recon/<date>/):
 #   subdomains.txt, ct_subdomains.txt, all_subdomains.txt
@@ -242,7 +245,7 @@ else
     # Step 3: Live Host Probing
     echo "[3/6] Probing live hosts with httpx..."
     if [ -s "$RECON_DIR/all_subdomains.txt" ]; then
-        if ! httpx -l "$RECON_DIR/all_subdomains.txt" -silent -nc -status-code -title -tech-detect \
+        if ! httpx -l "$RECON_DIR/all_subdomains.txt" -silent -nc -threads "${HTTPX_THREADS:-50}" -status-code -title -tech-detect \
             -o "$RECON_DIR/live_hosts.txt" 2>"$RECON_DIR/httpx.err"; then
             echo "  WARN: httpx exited non-zero; see $RECON_DIR/httpx.err" >&2
         fi
@@ -307,7 +310,10 @@ else
     echo "[6/6] Scanning ports (top ${NMAP_TOP_PORTS:-100})..."
     extract_hosts < "$RECON_DIR/live_urls.txt" > "$RECON_DIR/live_hostnames.txt" || true
     if have nmap && [ -s "$RECON_DIR/live_hostnames.txt" ]; then
-        if ! nmap -Pn --top-ports "${NMAP_TOP_PORTS:-100}" -T4 --open \
+        NMAP_TIMING="${NMAP_TIMING:-4}"
+        NMAP_TIMING="${NMAP_TIMING#-}"
+        NMAP_TIMING="${NMAP_TIMING#T}"
+        if ! nmap -Pn --top-ports "${NMAP_TOP_PORTS:-100}" -T"$NMAP_TIMING" --open \
             -iL "$RECON_DIR/live_hostnames.txt" -oN "$RECON_DIR/ports.nmap" 2>"$RECON_DIR/nmap.err"; then
             echo "  WARN: nmap exited non-zero; see $RECON_DIR/nmap.err" >&2
         fi
