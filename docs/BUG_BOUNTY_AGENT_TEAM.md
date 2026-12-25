@@ -1,6 +1,6 @@
 # P5 — Cybersecurity & Bug Bounty Agent Team
 
-**Status:** Operational — 6-role team (Lead + 5 subagents), scope-guarded multi-root runner scripts, OpenCode V2 + Hermes support, offline test suite, and Anthropic scan snapshots in place.
+**Status:** Operational — 6-role team (Lead + 5 subagents), scope-guarded multi-root runner scripts, OpenCode V2 + Hermes support, offline test suite, and Anthropic/Shopify target workspaces with passive snapshots in place.
 **Created:** May 29, 2026
 **Updated:** December 24, 2026
 **Goal:** Automated bug bounty support where agents handle passive recon, monitoring, internal report drafting, and approval-gated active scanning/validation — Basil owns approval decisions, final validation judgment, submission, and bounty triage.
@@ -230,9 +230,13 @@ delegates; subagents never launch other subagents.
   state and flag human-only decisions.
 - Never submit to HackerOne or any platform.
 
-**Scope gate:** Runner scripts load `scope-guard.sh`; allowed automation roots
-are currently `anthropic.com` and `claude.ai`. Subdomains are in scope; URLs,
-wildcards, suffix tricks (`notanthropic.com`), and other domains are rejected.
+**Scope gate:** Runner scripts load `scope-guard.sh`; each target has its own
+`scope-domains.txt` under `~/bugbounty/targets/<target>/`. Allowlist syntax:
+plain `domain` (apex + subdomains), `*.domain` (subdomains only), `=host`
+(exact host), `!pattern` (deny, takes precedence). URLs, wildcards passed as
+args, suffix tricks (`notexample.com`), and unlisted domains are rejected.
+Current targets are `anthropic` (`anthropic.com`, `claude.ai`) and `shopify`
+(policy snapshot 2026-11-11; only own dev stores for store testing).
 
 ### Agent 1: Recon Scout (`skills/bugbounty/SCANNER.md`, OpenCode `recon-scout`)
 
@@ -325,8 +329,8 @@ step requires explicit human approval.
   `null`. Hand evidence and status back to the Lead.
 
 **Rules:** Approval per plan/step; no exploitation frameworks or brute force; no
-destructive/persistence/DoS actions; respect Anthropic's manual validation +
-working PoC requirement; never fabricate reproduction.
+destructive/persistence/DoS actions; respect Anthropic/Shopify manual validation
++ working PoC requirements; never fabricate reproduction.
 
 ### Agent 4: Monitor Watcher (`skills/bugbounty/MONITOR.md`, OpenCode `monitor-watcher`)
 
@@ -386,8 +390,8 @@ optional approved PoC, Recommendation.
 **Rules:** Never fabricate evidence, PoC steps, or exaggerate impact; one distinct
 vulnerability per final report; include CWE/CVSS where known; unverified findings
 are shown as `lead` / unverified. **Never submit auto-generated output directly**
-— Anthropic's HackerOne program rejects AI-generated/auto-scanner reports and
-requires manual validation plus a working PoC; the human handles final review and
+— Anthropic and Shopify both reject AI-generated/auto-scanner reports and
+require manual validation plus a working PoC; the human handles final review and
 submission.
 
 ---

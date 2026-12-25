@@ -75,10 +75,10 @@ write_agent bounty-lead MAIN_AGENT.md \
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -140,10 +140,10 @@ write_agent recon-scout SCANNER.md \
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -193,10 +193,10 @@ write_agent vuln-analyzer ANALYZER.md \
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -208,13 +208,13 @@ write_agent vuln-analyzer ANALYZER.md \
     resource: "vulns/*"
     effect: allow
   - action: edit
-    resource: "targets/anthropic/vulns/*"
+    resource: "targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/*"
+    resource: "~/bugbounty/targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/**"
+    resource: "~/bugbounty/targets/*/vulns/**"
     effect: allow
   - action: shell
     resource: "*"
@@ -255,10 +255,10 @@ write_agent finding-validator VALIDATOR.md \
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -270,13 +270,13 @@ write_agent finding-validator VALIDATOR.md \
     resource: "vulns/*"
     effect: allow
   - action: edit
-    resource: "targets/anthropic/vulns/*"
+    resource: "targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/*"
+    resource: "~/bugbounty/targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/**"
+    resource: "~/bugbounty/targets/*/vulns/**"
     effect: allow
   - action: shell
     resource: "*"
@@ -317,10 +317,10 @@ write_agent monitor-watcher MONITOR.md \
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -370,10 +370,10 @@ write_agent report-writer REPORTER.md \
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -385,13 +385,13 @@ write_agent report-writer REPORTER.md \
     resource: "reports/*"
     effect: allow
   - action: edit
-    resource: "targets/anthropic/reports/*"
+    resource: "targets/*/reports/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/reports/*"
+    resource: "~/bugbounty/targets/*/reports/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/reports/**"
+    resource: "~/bugbounty/targets/*/reports/**"
     effect: allow
   - action: shell
     resource: "*"

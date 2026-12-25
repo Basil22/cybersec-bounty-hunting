@@ -28,10 +28,10 @@ permissions:
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -43,13 +43,13 @@ permissions:
     resource: "vulns/*"
     effect: allow
   - action: edit
-    resource: "targets/anthropic/vulns/*"
+    resource: "targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/*"
+    resource: "~/bugbounty/targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/**"
+    resource: "~/bugbounty/targets/*/vulns/**"
     effect: allow
   - action: shell
     resource: "*"
@@ -73,9 +73,10 @@ map into prioritized, candidate security findings for the Finding Validator.
 
 ## Scope & Approval Gate (Mandatory)
 
-- Allowed roots come from `~/bugbounty/targets/anthropic/scope-domains.txt`
-  (repo copy: `targets/anthropic/scope-domains.txt`): currently `anthropic.com`
-  and `claude.ai`.
+- Allowed roots come from the active target's
+  `~/bugbounty/targets/<target>/scope-domains.txt` (repo copy:
+  `targets/<target>/scope-domains.txt`); read `scope.md` for program-specific
+  exclusions (e.g., Shopify dev/test subdomains, live merchant stores).
 - `run-analyzer.sh` loads `scope-guard.sh`, validates root arguments, and filters
   live hosts/subdomains to the allowlist before scanning. Never bypass it or edit
   the allowlist yourself.
@@ -96,7 +97,7 @@ map into prioritized, candidate security findings for the Finding Validator.
 
 ## Workflow
 1. Confirm root scope and approval. Read recon data from
-   `~/bugbounty/targets/anthropic/recon/<date>/` (or the latest run).
+   `~/bugbounty/targets/<target>/recon/<date>/` (or the latest run).
 2. Read `live_urls.txt` (preferred; plain URLs) or parse rich `live_hosts.txt`
    with ANSI codes stripped. `run-analyzer.sh` filters hosts to scope and writes
    `scan/<date>/hosts.txt`.
@@ -119,7 +120,7 @@ map into prioritized, candidate security findings for the Finding Validator.
      matching responses go to `manual_checks_ignored.txt`; redirects go to
      `redirects.txt` and are excluded from finding totals
 6. Save **candidate** structured findings to
-   `~/bugbounty/targets/anthropic/vulns/vulns-<date>.json` using the schema in
+   `~/bugbounty/targets/<target>/vulns/vulns-<date>.json` using the schema in
    `skills/bugbounty/templates/finding.md`, with `status: "lead"` and
    `verified: false`. Record scanner output/evidence and why each candidate might
    matter. Write the human-readable scan summary to `scan/<date>/summary.md`.
@@ -135,7 +136,7 @@ Environment overrides: `BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`,
 ## Output Format (candidate vulns.json)
 ```json
 {
-  "target": "anthropic.com, claude.ai",
+  "target": "example.com, shop.app",
   "scan_date": "YYYY-MM-DD",
   "scan_type": "nuclei+manual",
   "findings": [
@@ -179,5 +180,6 @@ Environment overrides: `BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`,
 - Respect rate limits; be cautious on single hosts.
 - If a tool is missing, note it and continue with available safe checks.
 - When in doubt about scope, skip it and ask the lead/user.
-- Never submit to HackerOne or any platform; Anthropic rejects AI-generated and
-  auto-scanner-only reports and requires manual validation plus a working PoC.
+- Never submit to HackerOne or any platform; programs such as Anthropic and
+  Shopify reject AI-generated/auto-scanner-only reports and require manual
+  validation plus a working PoC.

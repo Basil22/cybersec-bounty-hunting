@@ -28,10 +28,10 @@ permissions:
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -66,9 +66,9 @@ with discovered services or exploit anything.
 
 ## Scope & Approval Gate (Mandatory)
 
-- Allowed roots come from `~/bugbounty/targets/anthropic/scope-domains.txt`
-  (repo copy: `targets/anthropic/scope-domains.txt`): currently `anthropic.com`
-  and `claude.ai`.
+- Allowed roots come from the active target's
+  `~/bugbounty/targets/<target>/scope-domains.txt` (repo copy:
+  `targets/<target>/scope-domains.txt`).
 - `run-monitor.sh` loads `scope-guard.sh`, validates roots, and filters CT
   results to scope before comparing baselines. Never bypass it or edit the
   allowlist yourself.
@@ -80,10 +80,10 @@ with discovered services or exploit anything.
 ## Your Tasks
 
 ### 1. Certificate Transparency Monitoring (all configured roots)
-- Query crt.sh for **every configured root** (`anthropic.com`, `claude.ai`, and
-  any future approved roots) — not just one root
+- Query crt.sh for **every configured root** in the active target's allowlist
+  (all base roots derived from `scope-domains.txt`) — not just one root
 - Parse JSON output for new certificate entries (split multi-SAN values, strip `*.`, filter to scope)
-- Compare merged results against `~/bugbounty/targets/anthropic/state/known_subdomains.txt`
+- Compare merged results against `~/bugbounty/targets/<target>/state/known_subdomains.txt`
 - Alert only on genuinely new subdomains; union-update the baseline only for roots
   whose response returned valid data
 - A failed/empty crt.sh response must never alert on everything or wipe the baseline;
@@ -104,7 +104,7 @@ with discovered services or exploit anything.
 
 ### 4. DNS Monitoring
 - Resolve in-scope subdomains with `dig` (capped by `DNS_MAX_SUBS`)
-- Compare against `~/bugbounty/targets/anthropic/state/dns_state.json`
+- Compare against `~/bugbounty/targets/<target>/state/dns_state.json`
 - Alert on new A/AAAA records, changed IPs, and new MX records (phishing risk)
 - Skip state updates when resolution returns no data (failed check, not "all gone")
 
@@ -116,15 +116,15 @@ with discovered services or exploit anything.
 1. Read target scope allowlist and configured roots; confirm no out-of-scope target.
 2. Run passive monitoring tasks (one `run-monitor.sh` pass covers CT + CVE + DNS
    for all configured roots; delegate independent passive reads only if useful).
-3. Compare with previous state under `~/bugbounty/targets/anthropic/state/`.
-4. Write results to `~/bugbounty/targets/anthropic/monitor/summary-<timestamp>.md`;
+3. Compare with previous state under `~/bugbounty/targets/<target>/state/`.
+4. Write results to `~/bugbounty/targets/<target>/monitor/summary-<timestamp>.md`;
    deduplicate alerts and append new ones to `monitor/alert_history.txt`.
 5. Update state files only from valid responses; preserve baselines on failure.
 6. Report concise alerts to the lead/user (critical/high changes only, no spam).
 
 `run-monitor.sh [root ...]` implements the passive CT, CVE, and DNS checks. With
-no root args it monitors every allowlisted root. On first run with empty `state/`,
-it auto-imports legacy baselines from `~/bugbounty/anthropic/monitor/` when present.
+no root args it monitors every allowlisted root. The Anthropic workspace also
+auto-imports legacy baselines from `~/bugbounty/anthropic/monitor/` when present.
 Environment overrides:
 - `BUGBOUNTY_TARGET_DIR`, `BUGBOUNTY_TOOLS_DIR`, `BUG_BOUNTY_DATE` (`YYYY-MM-DD-HHMM`)
 - `SCOPE_DOMAINS_FILE` — scope allowlist (default `$OUTPUT_DIR/scope-domains.txt`)
@@ -155,10 +155,10 @@ Action: Added to recon queue | Severity: Medium
 | New Bugcrowd/H1 program | Info |
 
 ## State Files
-- `~/bugbounty/targets/anthropic/state/known_subdomains.txt` — merged CT baseline (union-updated)
-- `~/bugbounty/targets/anthropic/state/seen_cves.json` — already-alerted CVE IDs
-- `~/bugbounty/targets/anthropic/state/dns_state.json` — known DNS records
-- `~/bugbounty/targets/anthropic/monitor/alert_history.txt` — timestamped past alerts
+- `~/bugbounty/targets/<target>/state/known_subdomains.txt` — merged CT baseline (union-updated)
+- `~/bugbounty/targets/<target>/state/seen_cves.json` — already-alerted CVE IDs
+- `~/bugbounty/targets/<target>/state/dns_state.json` — known DNS records
+- `~/bugbounty/targets/<target>/monitor/alert_history.txt` — timestamped past alerts
 
 ## Rules
 - Don't re-alert within 24 hours for the same finding

@@ -15,8 +15,9 @@
 >
 > Set `verified: true` only after approved manual reproduction; unverified
 > automated hits belong in the report as `lead` / needs verification and are not
-> submission-ready. Agents never submit; Anthropic requires manual validation +
-> working PoC and rejects AI-generated/auto-scanner reports.
+> submission-ready. Agents never submit; many programs (including Anthropic and
+> Shopify) require manual validation + a working PoC and reject
+> AI-generated/auto-scanner reports.
 
 ```json
 {
@@ -28,7 +29,7 @@
   "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
   "cwe": "CWE-200",
   "cwe_url": "https://cwe.mitre.org/data/definitions/200.html",
-  "target": "anthropic.com",
+  "target": "example.com",
   "url": "https://example.com/vulnerable-endpoint",
   "parameter": "q",
   "method": "GET",

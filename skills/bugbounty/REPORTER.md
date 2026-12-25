@@ -15,16 +15,17 @@ submit to a bug bounty platform and never have network/submission tools.
 - After validation: when findings reach `validated` / `poc_ready` and an internal draft is needed
 
 ## Input Sources
-1. `~/bugbounty/targets/anthropic/vulns/vulns-*.json` — structured findings (preferred by `run-reporter.sh`)
-2. `~/bugbounty/targets/anthropic/scan/<date>/` — raw scan fallback (`nuclei_*.txt`, `manual_checks.txt`, `missing_headers.txt`, `redirects.txt`)
-3. `~/bugbounty/targets/anthropic/recon/<date>/summary.md` — recon context
-4. `~/bugbounty/targets/anthropic/monitor/summary-*.md` — monitoring alerts
+1. `~/bugbounty/targets/<target>/vulns/vulns-*.json` — structured findings (preferred by `run-reporter.sh`)
+2. `~/bugbounty/targets/<target>/scan/<date>/` — raw scan fallback (`nuclei_*.txt`, `manual_checks.txt`, `missing_headers.txt`, `redirects.txt`)
+3. `~/bugbounty/targets/<target>/recon/<date>/summary.md` — recon context
+4. `~/bugbounty/targets/<target>/monitor/summary-*.md` — monitoring alerts
 
 Unverified automated hits (`status: lead`, `verified: false`) must stay marked
 as unverified observations and are never presented as confirmed vulnerabilities.
 Output is an **internal triage draft, not submission-ready**: many programs
-(including Anthropic's HackerOne program) reject AI-generated or auto-scanner
-reports and require manual validation plus a working PoC before submission.
+(including Anthropic's and Shopify's HackerOne programs) reject AI-generated or
+auto-scanner reports and require manual validation plus a working PoC before
+submission.
 
 ## Finding Lifecycle
 ```text
@@ -81,9 +82,9 @@ Example (Python/Flask): escape(q) before rendering.
 
 ## Output
 - Save per-finding drafts to
-  `~/bugbounty/targets/anthropic/reports/YYYY-MM-DD-{slug}.md` when asked
+  `~/bugbounty/targets/<target>/reports/YYYY-MM-DD-{slug}.md` when asked
 - `run-reporter.sh` generates
-  `~/bugbounty/targets/anthropic/reports/bug-bounty-report-<date>.md` (internal
+  `~/bugbounty/targets/<target>/reports/bug-bounty-report-<date>.md` (internal
   triage draft) and raw fallback aggregation `findings-<date>.txt`
 - Reporter metadata comes from `REPORTER_PROGRAM`, `REPORTER_PLATFORM`, and
   `REPORTER_NAME` (no hardcoded identity); set `VULNS_FILE` to pick a structured
@@ -107,5 +108,5 @@ Example (Python/Flask): escape(q) before rendering.
 - Keep reports self-contained; the triager hasn't read other files
 - Professional tone — no humor, no slang
 - Never submit auto-generated output directly and never call external APIs or
-  HackerOne/submission endpoints. Anthropic requires manual validation + working
-  PoC; human handles final review and submission.
+  HackerOne/submission endpoints. Programs such as Anthropic and Shopify require
+  manual validation + working PoC; human handles final review and submission.

@@ -526,6 +526,66 @@ else
 fi
 
 echo ""
+echo "== Shopify target: static config and scope syntax =="
+SHOP="$ROOT/targets/shopify"
+for script in "$SHOP"/run-*.sh "$SHOP/scope-guard.sh"; do
+    name="shopify-$(basename "$script")"
+    if bash -n "$script"; then pass "bash -n $name"; else fail "bash -n $name"; fi
+    if LC_ALL=C grep -q $'\r' "$script"; then fail "$name has CRLF line endings"; else pass "$name has LF line endings"; fi
+done
+for f in scope-domains.txt scope.md recon-config.md INDEX.md monitor/cve_keywords.txt; do
+    if [ -f "$SHOP/$f" ]; then pass "shopify $f present"; else fail "shopify $f missing"; fi
+done
+check_contains "$SHOP/scope-domains.txt" "*.shopify.com" "shopify allowlist includes *.shopify.com"
+check_contains "$SHOP/scope-domains.txt" "!cdn.shopify.com" "shopify allowlist denies cdn.shopify.com"
+check_contains "$SHOP/scope-domains.txt" "!livechat.shopify.com" "shopify allowlist denies livechat.shopify.com"
+check_not_contains "$SHOP/scope-domains.txt" $'^myshopify.com$' "shopify allowlist does not broadly allow myshopify.com"
+if grep -q "shopify" "$ROOT/targets/targets.txt"; then pass "targets.txt lists shopify"; else fail "targets.txt missing shopify"; fi
+
+SCOPE_SYNTAX_SCOPE="$WORK/fixtures/scope-syntax.txt"
+cat > "$SCOPE_SYNTAX_SCOPE" <<'TXT'
+*.example.com
+=exact.test
+!bad.example.com
+TXT
+syntax_ok=1
+for d in www.example.com a.b.example.com exact.test; do
+    bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_domain_in_scope "$3"' _ "$SCRIPTS/scope-guard.sh" "$SCOPE_SYNTAX_SCOPE" "$d" || { fail "scope syntax wrongly rejects $d"; syntax_ok=0; }
+done
+[ "$syntax_ok" -eq 1 ] && pass "scope guard wildcard/exact allows expected hosts"
+for d in example.com bad.example.com sub.exact.test notexample.com; do
+    if bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_domain_in_scope "$3"' _ "$SCRIPTS/scope-guard.sh" "$SCOPE_SYNTAX_SCOPE" "$d"; then
+        fail "scope syntax wrongly allows $d"
+    else
+        pass "scope syntax denies $d"
+    fi
+done
+if bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_resolve_roots "example.com" >/dev/null 2>&1' _ "$SCRIPTS/scope-guard.sh" "$SCOPE_SYNTAX_SCOPE"; then
+    pass "scope resolve accepts configured wildcard base root"
+else
+    fail "scope resolve rejects configured wildcard base root"
+fi
+if bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_resolve_roots "bad.example.com" >/dev/null 2>&1' _ "$SCRIPTS/scope-guard.sh" "$SCOPE_SYNTAX_SCOPE"; then
+    fail "scope resolve accepts denied host"
+else
+    pass "scope resolve rejects denied host"
+fi
+
+# Shopify allowlist checks using the actual repo allowlist
+shop_ok=1
+for d in www.shopify.com admin.shopify.com accounts.shopify.com shop.app help.shop.app shopify.plus arrive-server.shopifycloud.com a.pci.shopifyinc.com; do
+    bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_domain_in_scope "$3"' _ "$SHOP/scope-guard.sh" "$SHOP/scope-domains.txt" "$d" || { fail "shopify scope wrongly rejects $d"; shop_ok=0; }
+done
+[ "$shop_ok" -eq 1 ] && pass "shopify allowlist allows expected in-scope hosts"
+for d in shopify.com cdn.shopify.com livechat.shopify.com community.shopify.com x.email.shopify.com supplier-portal.shopifycloud.com invoices.shopify.io evil.myshopify.com notshopify.com; do
+    if bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_domain_in_scope "$3"' _ "$SHOP/scope-guard.sh" "$SHOP/scope-domains.txt" "$d"; then
+        fail "shopify scope wrongly allows $d"
+    else
+        pass "shopify scope denies $d"
+    fi
+done
+
+echo ""
 echo "========================================"
 echo "Tests passed: $PASS | failed: $FAIL"
 [ "$FAIL" -eq 0 ]

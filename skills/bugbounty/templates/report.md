@@ -2,9 +2,9 @@
 
 > **Internal triage draft — not submission-ready.** Manually validate every
 > finding and include a working PoC before submitting to a bug bounty program.
-> Agents never submit to HackerOne or any platform; Anthropic's program rejects
-> AI-generated or auto-scanner-only reports and requires manual validation plus
-> a working PoC.
+> Agents never submit to HackerOne or any platform; programs such as Anthropic
+> and Shopify reject AI-generated or auto-scanner-only reports and require manual
+> validation plus a working PoC.
 
 Lifecycle: `lead → validated → poc_ready → reported` (here `reported` means an
 internal draft exists, not submitted). `platform_submitted` stays `null` until a

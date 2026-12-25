@@ -1,0 +1,48 @@
+# Shopify HackerOne bug bounty automation allowlist.
+# Source of truth: https://hackerone.com/shopify and
+# https://bugbounty.shopify.com/policy.md (scope snapshot 2026-11-11).
+#
+# Syntax supported by scope-guard.sh:
+#   domain          -> apex + all subdomains
+#   *.domain        -> subdomains only (not apex)
+#   =host           -> exact host only
+#   !pattern        -> deny (same forms; deny takes precedence)
+#
+# Program rule: only test stores YOU created with your HackerOne
+# YOURHANDLE@wearehackerone.com registered email. Never add *.myshopify.com
+# broadly; add only your own dev store as `=your-store.myshopify.com` once
+# created and confirmed.
+#
+# Out of scope for automation:
+#   shopify.dev, community.shopify.dev, shopify.photo, shopifypartnerships.com,
+#   shopifyevents.com, supplier-portal.shopifycloud.com, livechat.shopify.com,
+#   community.shopify.com, cdn.shopify.com, *.email.shopify.com, and the
+#   supplier-portal invoice hosts listed below.
+#   GitHub repos (https://github.com/Shopify/*) are in scope for manual source
+#   review but are not part of this DNS/HTTP runner allowlist.
+
+# Core and non-core in-scope domains
+*.shopify.com
+=shopify.plus
+=shop.app
+=shop.com
+=help.shop.app
+=shopifyinbox.com
+*.shopifycs.com
+*.pci.shopifyinc.com
+*.shopifykloud.com
+*.shopifycloud.com
+*.shopifysvc.com
+*.shopify.io
+
+# Explicit program exclusions (deny overrides allow patterns above)
+!livechat.shopify.com
+!community.shopify.com
+!cdn.shopify.com
+!email.shopify.com
+!supplier-portal.shopifycloud.com
+!invoices.shopify.io
+!factures.shopify.io
+!devdegree.shopifycloud.com
+!vendorvoice.shopifycloud.com
+!nsolid-test-console.shopifycloud.com

@@ -10,11 +10,15 @@ Your job is to map the attack surface of target domains within approved scope.
 
 ## Scope Gate (Mandatory)
 
-- Read `~/bugbounty/targets/anthropic/scope-domains.txt` (or repo copy
-  `targets/anthropic/scope-domains.txt`) before running anything. Allowed
-  automation roots are currently `anthropic.com` and `claude.ai`.
-- `run-recon.sh` sources `scope-guard.sh`, rejects URLs/wildcards/suffix tricks
-  and out-of-scope roots, and filters discovered domains/URLs to the allowlist.
+- Identify the active target workspace and read its
+  `~/bugbounty/targets/<target>/scope-domains.txt` (repo copy:
+  `targets/<target>/scope-domains.txt`) plus `scope.md` before running anything.
+  The allowlist is authoritative: plain roots allow apex+subdomains,
+  `*.domain` allows subdomains only, `=host` allows an exact host, and
+  `!pattern` denies. Current targets include `anthropic` and `shopify`.
+- `run-recon.sh` sources `scope-guard.sh`, rejects URLs/wildcards-as-args/suffix
+  tricks and out-of-scope roots, and filters discovered domains/URLs to the
+  allowlist.
 - Never edit the allowlist or broaden scope yourself. If a requested root is
   rejected, stop and ask the user.
 
@@ -39,7 +43,7 @@ their results. To limit a run, pass one or more allowed roots explicitly.
 
 ## Workflow
 1. Read target roots from the approved scope file (or user-provided allowed roots).
-   Outputs go under `~/bugbounty/targets/anthropic/recon/<date>/`.
+   Outputs go under `~/bugbounty/targets/<target>/recon/<date>/`.
 2. **Passive stage (auto):**
    a. Run `subfinder -d <root> -silent` for each root → merged `subdomains.txt`
    b. Query crt.sh for each root, parse/scope-filter/deduplicate → `ct_subdomains.txt`
@@ -64,7 +68,7 @@ their results. To limit a run, pass one or more allowed roots explicitly.
 - `MAX_URLS` — max URLs kept per URL source (default `50000`)
 
 ## Output Format
-All findings go in `~/bugbounty/targets/anthropic/recon/<date>/`.
+All findings go in `~/bugbounty/targets/<target>/recon/<date>/`.
 Keep `live_hosts.txt` as rich human-readable httpx output (status/title/tech); use
 plain `live_urls.txt` for all machine-facing downstream steps. Use Markdown for
 summaries. In multi-root runs, raw CT files are `crt-raw-<root>.json` and

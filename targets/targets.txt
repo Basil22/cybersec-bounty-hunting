@@ -1,4 +1,5 @@
 # Bug Bounty Targets
 # Format: domain|program|platform|status|notes
 
-anthropic|Anthropic Bug Bounty|HackerOne|active|claude.ai, api.anthropic.com, console.anthropic.com
+anthropic|Anthropic Bug Bounty|HackerOne|active|claude.ai, api.anthropic.com, console.anthropic.com; scope snapshot maintained in targets/anthropic/
+shopify|Shopify Bug Bounty|HackerOne|active|scope snapshot 2026-11-11 in targets/shopify/; store testing limited to own dev store created with @wearehackerone.com email

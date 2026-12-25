@@ -28,10 +28,10 @@ permissions:
     resource: "*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/*"
+    resource: "~/bugbounty/targets/*"
     effect: allow
   - action: external_directory
-    resource: "~/bugbounty/targets/anthropic/**"
+    resource: "~/bugbounty/targets/**"
     effect: allow
   - action: subagent
     resource: "*"
@@ -43,13 +43,13 @@ permissions:
     resource: "vulns/*"
     effect: allow
   - action: edit
-    resource: "targets/anthropic/vulns/*"
+    resource: "targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/*"
+    resource: "~/bugbounty/targets/*/vulns/*"
     effect: allow
   - action: edit
-    resource: "~/bugbounty/targets/anthropic/vulns/**"
+    resource: "~/bugbounty/targets/*/vulns/**"
     effect: allow
   - action: shell
     resource: "*"
@@ -71,10 +71,10 @@ You do **not** run broad scans, escalate exploitation, or submit reports.
 
 ## Inputs
 
-- Candidate findings in `~/bugbounty/targets/anthropic/vulns/vulns-<date>.json`
+- Candidate findings in `~/bugbounty/targets/<target>/vulns/vulns-<date>.json`
   (`status: lead`, `verified: false`) or raw observations in `scan/<date>/`
-- Scope rules: `~/bugbounty/targets/anthropic/scope.md` and
-  `~/bugbounty/targets/anthropic/scope-domains.txt`
+- Scope rules: `~/bugbounty/targets/<target>/scope.md` and
+  `~/bugbounty/targets/<target>/scope-domains.txt`
 - Program requirements: manual validation + working PoC required; no AI-generated
   or auto-scanner-only reports; no automatic submission
 

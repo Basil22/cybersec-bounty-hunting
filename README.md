@@ -20,14 +20,29 @@ same canonical role prompts in `skills/bugbounty/`.
 
 ## Scope Gate
 
-- Allowlist: `targets/anthropic/scope-domains.txt` (runtime
-  `~/bugbounty/targets/anthropic/scope-domains.txt`).
-- Current allowed automation roots: **`anthropic.com`**, **`claude.ai`**.
-  Subdomains of an allowed root are in scope; URLs, wildcards, suffix tricks
-  (`notanthropic.com`), and other domains are rejected.
-- `anthropic.atlassian.com` is **not** enabled for automation until confirmed
-  as an exact in-scope asset on HackerOne.
-- Every runner script loads `targets/anthropic/scope-guard.sh`, rejects
+- Allowlists are per target: `targets/<target>/scope-domains.txt` (runtime
+  `~/bugbounty/targets/<target>/scope-domains.txt`).
+- Current targets:
+  - `anthropic` — plain roots `anthropic.com`, `claude.ai`; subdomains are in
+    scope. `anthropic.atlassian.com` is **not** enabled for automation until
+    confirmed as an in-scope asset on HackerOne.
+  - `shopify` — policy snapshot 2026-11-11: `*.shopify.com` (subdomains only,
+    apex excluded), exact hosts (`shop.app`, `shop.com`, `shopify.plus`,
+    `help.shop.app`, `shopifyinbox.com`), and wildcard assets
+    (`*.shopifycs.com`, `*.pci.shopifyinc.com`, `*.shopifykloud.com`,
+    `*.shopifycloud.com`, `*.shopifysvc.com`, `*.shopify.io`). Explicit denials
+    exclude out-of-scope hosts such as `cdn`, `livechat`, `community`,
+    `*.email.shopify.com`, `supplier-portal.shopifycloud.com`, and invoice hosts.
+- Allowlist syntax: plain `domain` = apex + subdomains; `*.domain` = subdomains
+  only; `=host` = exact host only; `!pattern` = deny (takes precedence over
+  allow). URLs, wildcards passed as args, suffix tricks (`notexample.com`), and
+  unlisted domains are rejected.
+- Shopify store rule: only a dev store you created with your
+  `@wearehackerone.com` email may be tested. Never probe live merchant stores,
+  including legacy `<store>.shopify.com` / `www.<store>.shopify.com` hosts that
+  appear in passive enumeration. Add only your own `=your-store.myshopify.com`
+  after creation and human confirmation.
+- Every runner script loads `targets/<target>/scope-guard.sh`, rejects
   out-of-scope root arguments before any network call, and filters discovered
   domains/URLs to the allowlist. Never bypass the guard or broaden the allowlist
   without explicit human confirmation.
@@ -67,11 +82,11 @@ lead → validated → poc_ready → reported
 
 Only the Finding Validator (after approved work) or a human may move a finding
 from `lead` to `validated`/`poc_ready`. **No agent may submit to any platform.**
-Anthropic's HackerOne program rejects AI-generated/auto-scanner reports and
-requires manual validation plus a working PoC; the human owns final validation
-judgment and submission. For Anthropic, the human must use an
-`@wearehackerone.com` email for account creation and add
-`X-HackerOne-Handle: <handle>` to requests.
+Anthropic and Shopify both reject AI-generated/auto-scanner reports and require
+manual validation plus a working PoC; the human owns final validation judgment
+and submission. Use an `@wearehackerone.com` email for account creation where
+the program requires it (both programs), and add `X-HackerOne-Handle: <handle>`
+to requests when required.
 
 ## Structure
 
@@ -82,7 +97,8 @@ judgment and submission. For Anthropic, the human must use an
 - `tools/sync-agents.sh` — Regenerates `.opencode/agents/` and installs copies
   to `~/.config/opencode/agents/` and `~/.hermes/skills/bugbounty/`
 - `docs/BUG_BOUNTY_AGENT_TEAM.md` — Architecture, roles, setup, and workflow
-- `targets/anthropic/` — Runner scripts, scope allowlist/guard, recon config
+- `targets/anthropic/` — Anthropic workspace: runner scripts, scope guard, config
+- `targets/shopify/` — Shopify workspace: runner scripts, scope guard, config
 - `tests/` — Offline test suite using mocked security tools
 
 ## Runtime Layout
@@ -129,7 +145,7 @@ bash run-analyzer.sh
 bash run-monitor.sh
 
 # Internal report draft (auto-allowed): prefers vulns/vulns-*.json
-bash run-reporter.sh anthropic.com
+bash run-reporter.sh <target-domain>
 ```
 
 With no root arguments, `run-recon.sh`, `run-analyzer.sh`, and `run-monitor.sh`
@@ -198,6 +214,8 @@ the analyzer, reporter lifecycle rendering, and OpenCode/Hermes parity.
 - `AGENTS.md` — Project instructions and approval policy
 - `targets/anthropic/INDEX.md` — Anthropic output file index
 - `targets/anthropic/scope.md` / `recon-config.md` — Anthropic program scope & recon config
+- `targets/shopify/INDEX.md` — Shopify output file index
+- `targets/shopify/scope.md` / `recon-config.md` — Shopify program scope & recon config
 - `tools/INSTALL.md` — Installed tools and PATH setup
 
 ## License

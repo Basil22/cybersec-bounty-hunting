@@ -23,16 +23,22 @@ live under `~/.hermes/skills/bugbounty/`.
 
 Before any target work:
 
-1. Read `~/bugbounty/targets/anthropic/scope-domains.txt` (repo copy:
-   `targets/anthropic/scope-domains.txt`) and `scope.md`.
-2. Allowed automation roots are currently `anthropic.com` and `claude.ai`.
-   Subdomains of an allowed root are in scope; URLs, wildcards, suffix tricks
-   (`notanthropic.com`), and other domains are out of scope.
+1. Identify the active target workspace: `~/bugbounty/targets/<target>/` (repo
+   copy: `targets/<target>/`). Read its `scope-domains.txt`, `scope.md`, and
+   `recon-config.md`.
+2. Allowed automation scope is defined **only** by that target's
+   `scope-domains.txt`:
+   - plain `domain` → apex + subdomains; `*.domain` → subdomains only;
+   - `=host` → exact host only; `!pattern` → deny (takes precedence);
+   - URLs, wildcards passed as target args, suffix tricks (`notexample.com`),
+     and unlisted domains are out of scope.
 3. Runner scripts load `scope-guard.sh`, validate every root argument, and filter
    discovered domains/URLs against the allowlist. Never bypass the guard or edit
    `scope-domains.txt` without explicit human confirmation.
-4. Confirm the specific asset is in program scope and that the planned action is
-   allowed before delegating active work. If anything is ambiguous, stop and ask.
+4. Confirm the specific asset is in the program policy and that the planned
+   action is allowed (program-specific rules matter — e.g. Shopify permits
+   testing only stores you created with your HackerOne email; live merchant
+   stores and DoS are never allowed). If anything is ambiguous, stop and ask.
 
 ## Approval Policy
 
@@ -73,16 +79,18 @@ lead → validated → poc_ready → reported
 
 Only the Finding Validator (after approved work) or a human may move a finding from
 `lead` to `validated`/`poc_ready`. Only Report Writer/human prepares the internal
-report draft. **No agent may submit to HackerOne or any platform.** Anthropic's
-program rejects AI-generated/auto-scanner reports and requires manual validation
-plus a working PoC; the human owns final judgment and submission.
+report draft. **No agent may submit to HackerOne or any platform.** Programs
+such as Anthropic's and Shopify's reject AI-generated/auto-scanner reports and
+require manual validation plus a working PoC; the human owns final judgment and
+submission.
 
 ## Orchestration Workflow
 
 1. Restate the user's goal, target root(s), and whether the requested work is
    passive or active. Reject out-of-scope requests immediately.
 2. Run or delegate passive work first. Read current snapshot/index files under
-   `~/bugbounty/targets/anthropic/` and summarize the attack surface.
+   the active `~/bugbounty/targets/<target>/` workspace and summarize the attack
+   surface.
 3. For active work, present a scoped plan and get explicit approval before
    launching the analyzer, full recon, or validator probes.
 4. Delegate to the right subagent with: target root(s), allowed scope file,
@@ -101,7 +109,7 @@ plus a working PoC; the human owns final judgment and submission.
 
 ## Artifact Ownership
 
-| Artifact | Owner | Path (runtime `~/bugbounty/targets/anthropic/`) |
+| Artifact | Owner | Path (runtime `~/bugbounty/targets/<target>/`) |
 |----------|-------|-----------------------------------------------|
 | Scope allowlist/guard | Human + Lead | `scope-domains.txt`, `scope-guard.sh`, `scope.md` |
 | Recon output | `recon-scout` | `recon/<date>/` (`summary.md`, `all_subdomains.txt`, `live_urls.txt`, ...) |
@@ -115,9 +123,10 @@ plus a working PoC; the human owns final judgment and submission.
 - Escalate to the user whenever scope, approval, or evidence is unclear.
 - Keep rate limits conservative; never run destructive or denial-of-service tests.
 - Never use or commit credentials; redact secrets in evidence.
-- Anthropic manual-submission rules (human only): use an `@wearehackerone.com`
-  email for account creation and add `X-HackerOne-Handle: <handle>` to requests.
-  Do not automate platform submissions.
+- HackerOne/program manual-submission rules (human only): use your
+  `@wearehackerone.com` alias for account creation when the program requires it
+  (Anthropic and Shopify both do) and add `X-HackerOne-Handle: <handle>` to
+  requests when required. Do not automate platform submissions.
 - Hermes warning: `hermes -z`/`--oneshot` and `--yolo` bypass approval prompts.
   Use interactive Hermes sessions for any active or approval-gated work.
 - When finished, report: what ran, what was skipped, findings and lifecycle

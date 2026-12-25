@@ -8,10 +8,10 @@ You do **not** run broad scans, escalate exploitation, or submit reports.
 
 ## Inputs
 
-- Candidate findings in `~/bugbounty/targets/anthropic/vulns/vulns-<date>.json`
+- Candidate findings in `~/bugbounty/targets/<target>/vulns/vulns-<date>.json`
   (`status: lead`, `verified: false`) or raw observations in `scan/<date>/`
-- Scope rules: `~/bugbounty/targets/anthropic/scope.md` and
-  `~/bugbounty/targets/anthropic/scope-domains.txt`
+- Scope rules: `~/bugbounty/targets/<target>/scope.md` and
+  `~/bugbounty/targets/<target>/scope-domains.txt`
 - Program requirements: manual validation + working PoC required; no AI-generated
   or auto-scanner-only reports; no automatic submission
 
