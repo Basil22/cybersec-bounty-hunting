@@ -2,4 +2,4 @@
 # Mock waybackurls for offline tests.
 set -uo pipefail
 cat >/dev/null
-printf 'http://alpha.example.com/legacy\n'
+printf 'http://alpha.example.com/legacy\nhttps://notexample.com/legacy\n'

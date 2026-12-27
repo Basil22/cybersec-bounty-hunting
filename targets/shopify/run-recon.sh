@@ -301,7 +301,11 @@ else
         fi
         rm -f "$WB_TMP"
     fi
-    tr -d '\r' < "$RECON_DIR/gau_urls.txt" | awk 'NF' | sort -u > "$RECON_DIR/endpoints.txt" || true
+    RAW_ENDPOINTS=$(mktemp)
+    tr -d '\r' < "$RECON_DIR/gau_urls.txt" | awk 'NF' | sort -u > "$RAW_ENDPOINTS" || true
+    scope_filter_urls_in_scope "$RAW_ENDPOINTS" "$RECON_DIR/endpoints.txt"
+    cp "$RECON_DIR/endpoints.txt" "$RECON_DIR/gau_urls.txt"
+    rm -f "$RAW_ENDPOINTS"
     ENDPOINTS=$(count_lines "$RECON_DIR/endpoints.txt")
     echo "  Discovered: $ENDPOINTS endpoints"
     echo ""

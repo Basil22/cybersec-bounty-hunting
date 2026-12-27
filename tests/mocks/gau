@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 # Mock gau for offline tests.
 set -uo pipefail
-printf 'https://alpha.example.com/app?x=1\nhttps://beta.example.com/login\nhttps://alpha.example.com/app?x=1\n'
+printf 'https://alpha.example.com/app?x=1\nhttps://beta.example.com/login\nhttps://alpha.example.com/app?x=1\nhttps://evil.test/admin\nhttps://alpha.example.com.evil.test/x\n'
