@@ -36,3 +36,17 @@ without resolving the Cloudflare challenge.
 - Direct curl/scripted requests are blocked by Cloudflare bot challenge.
 - Next stage requires an authenticated browser session (or browser-based
   testing) and explicit approval before any authenticated store/admin requests.
+
+## Authenticated Admin Follow-up (2026-12-27 ~20:00 UTC)
+- User confirmed the store account email is `basil022@wearehackerone.com` and
+  supplied browser cookies for `admin.shopify.com` / `.shopify.com`.
+- Cookie values were saved only to a local `chmod 600` file outside git and are
+  not recorded here.
+- One read-only `GET https://admin.shopify.com/store/basil022-research` with
+  those cookies returned `HTTP/2 200` with the authenticated admin shell
+  (store handle present, user/session context present, `isShopifyStaff:false`),
+  not a sign-in page.
+- Response headers included HSTS, `x-frame-options: DENY`, and a CSP.
+- No vulnerability identified. No state-changing requests were made.
+- Raw response body/headers containing live session/CSRF tokens were deleted
+  after extracting this non-sensitive summary.
