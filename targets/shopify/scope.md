@@ -185,10 +185,16 @@ The runner scripts use `scope-domains.txt` (this directory; runtime
 - Never bypass the guard, never broaden `scope-domains.txt`, and never add
   `*.myshopify.com` or another merchant's store. Add only your own dev store
   exact host after creating it with your HackerOne email.
-- **Current blocker for store testing:** a Shopify dev store created with the
-  HackerOne `@wearehackerone.com` email and the account credentials/session
-  for that store. Until provided, only non-store public assets / passive recon
-  and source review can be done safely.
+- **Own development store allowlisted:** `basil022-research.myshopify.com` was
+  created through `partners.shopify.com` using the HackerOne
+  `basil022@wearehackerone.com` email and confirmed by its owner on
+  2026-12-27. It is allowlisted as an exact host only
+  (`=basil022-research.myshopify.com`); subdomains and all other
+  `*.myshopify.com` hosts remain out of scope.
+- **Current blocker for authenticated testing:** an authenticated test
+  account/session for that dev store and explicit approval of the store test
+  plan. Until provided, only the already-approved public-resource recon and
+  passive checks can run.
 
 ## Finding & Submission Rules
 

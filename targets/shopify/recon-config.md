@@ -56,8 +56,10 @@ confirmation.
   locally with careful secret handling; do not commit secrets.
 - Shopify Mobile Applications, Sidekick, Shop Minis, Shopify-developed apps:
   in scope (manual; requires app accounts/store).
-- Your own dev store `your-store.myshopify.com`: add `=your-store.myshopify.com`
-  only after creation using your HackerOne email.
+- Your own dev store `basil022-research.myshopify.com` is allowlisted as an
+  exact host (`=basil022-research.myshopify.com`) after owner confirmation on
+  2026-12-27. Authenticated testing still needs an approved test plan and a
+  test account/session.
 
 ## Output Layout
 

@@ -573,11 +573,11 @@ fi
 
 # Shopify allowlist checks using the actual repo allowlist
 shop_ok=1
-for d in www.shopify.com admin.shopify.com accounts.shopify.com shop.app help.shop.app shopify.plus arrive-server.shopifycloud.com a.pci.shopifyinc.com; do
+for d in www.shopify.com admin.shopify.com accounts.shopify.com shop.app help.shop.app shopify.plus arrive-server.shopifycloud.com a.pci.shopifyinc.com basil022-research.myshopify.com; do
     bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_domain_in_scope "$3"' _ "$SHOP/scope-guard.sh" "$SHOP/scope-domains.txt" "$d" || { fail "shopify scope wrongly rejects $d"; shop_ok=0; }
 done
 [ "$shop_ok" -eq 1 ] && pass "shopify allowlist allows expected in-scope hosts"
-for d in shopify.com cdn.shopify.com livechat.shopify.com community.shopify.com x.email.shopify.com supplier-portal.shopifycloud.com invoices.shopify.io evil.myshopify.com notshopify.com; do
+for d in shopify.com cdn.shopify.com livechat.shopify.com community.shopify.com x.email.shopify.com supplier-portal.shopifycloud.com invoices.shopify.io evil.myshopify.com www.basil022-research.myshopify.com notshopify.com; do
     if bash -c 'source "$1"; scope_load_allowlist "$2" >/dev/null 2>&1 || exit 9; scope_domain_in_scope "$3"' _ "$SHOP/scope-guard.sh" "$SHOP/scope-domains.txt" "$d"; then
         fail "shopify scope wrongly allows $d"
     else

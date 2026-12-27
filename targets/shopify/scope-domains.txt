@@ -28,6 +28,9 @@
 =shop.com
 =help.shop.app
 =shopifyinbox.com
+# Own development store created via partners.shopify.com with the HackerOne
+# basil022@wearehackerone.com email (confirmed by owner 2026-12-27).
+=basil022-research.myshopify.com
 *.shopifycs.com
 *.pci.shopifyinc.com
 *.shopifykloud.com

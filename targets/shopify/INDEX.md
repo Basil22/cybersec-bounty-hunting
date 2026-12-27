@@ -31,10 +31,11 @@ Policy: https://bugbounty.shopify.com/policy.md (scope snapshot 2026-11-11)
   `*.shopify.com` (`<store>.shopify.com`, `www.<store>.shopify.com`). Never
   probe them or run broad active scans against the `shopify.com` root; active
   work must use curated first-party hosts only.
-- **Pending:** add your own dev store exact host `=your-store.myshopify.com`
-  after creating it with your HackerOne `@wearehackerone.com` email, and
-  provide the testing account/session details. Never add other merchants or
-  `*.myshopify.com`.
+- **Own dev store allowlisted:** `=basil022-research.myshopify.com` (created
+  via `partners.shopify.com` with `basil022@wearehackerone.com`; confirmed by
+  owner 2026-12-27). Still pending: authenticated test account/session and
+  explicit approval of the store test plan. Never add other merchants,
+  subdomains of the store, or `*.myshopify.com`.
 - GitHub `https://github.com/Shopify/*` public repos, mobile apps, Sidekick,
   Shop Minis, Shopify-developed apps are in scope for manual work (not covered
   by DNS scripts).
