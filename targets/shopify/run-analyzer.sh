@@ -12,6 +12,7 @@
 #   BUG_BOUNTY_DATE       Run date, YYYY-MM-DD (default: today)
 #   SCOPE_DOMAINS_FILE    Scope allowlist file (default: $OUTPUT_DIR/scope-domains.txt)
 #   NUCLEI_RATE_LIMIT     Nuclei requests per second (default: 50)
+#   MANUAL_CHECK_DELAY    Seconds to sleep after each manual curl probe (default: 0)
 #
 # Inputs (from $OUTPUT_DIR/recon/<date or latest>/):
 #   live_urls.txt (preferred) or live_hosts.txt (ANSI/status output is parsed)
@@ -133,6 +134,7 @@ echo ""
 : > "$SCAN_DIR/nuclei_misconfig.txt"
 : > "$SCAN_DIR/nuclei_takeovers.txt"
 NUCLEI_RATE="${NUCLEI_RATE_LIMIT:-50}"
+MANUAL_DELAY="${MANUAL_CHECK_DELAY:-0}"
 
 if have nuclei; then
     echo "[1/5] Running nuclei CVE scans..."
@@ -202,6 +204,7 @@ while IFS= read -r host; do
     for path in $COMMON_PATHS; do
         resp=$(curl -sS -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \
             --max-time 5 "${base}${path}" 2>/dev/null || true)
+        [ -n "$MANUAL_DELAY" ] && [ "$MANUAL_DELAY" != "0" ] && sleep "$MANUAL_DELAY"
         [ -z "$resp" ] && continue
         code="${resp%% *}"
         rest="${resp#* }"
