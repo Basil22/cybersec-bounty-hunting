@@ -232,16 +232,57 @@ REDIRECT_COUNT=$(count_lines "$SCAN_DIR/redirects.txt")
 echo "  Manual check hits: $MANUAL_COUNT (redirects excluded: $REDIRECT_COUNT)"
 echo ""
 
-# Security header check against final response headers (follows redirects)
+# Security header check against final in-scope response headers.
+# Redirects are followed manually so an out-of-scope target (e.g.
+# developers.shopify.com -> shopify.dev) is never requested.
 echo "=== Security Header Check ==="
+: > "$SCAN_DIR/scope_blocked_redirects.txt"
 while IFS= read -r host; do
     [ -z "$host" ] && continue
-    raw_headers=$(curl -sS -L --max-redirs 5 -D - -o /dev/null --max-time 15 "$host" 2>/dev/null || true)
-    headers=$(printf '%s\n' "$raw_headers" | tr -d '\r' | awk '
-        /^HTTP\// { block = $0 "\n"; next }
-        { block = block $0 "\n" }
-        END { printf "%s", block }
-    ')
+    current_url="$host"
+    raw_headers=""
+    final_block=""
+    hop=0
+    while :; do
+        raw_headers=$(curl -sS -D - -o /dev/null --max-time 15 "$current_url" 2>/dev/null || true)
+        [ -z "$raw_headers" ] && break
+        final_block=$(printf '%s\n' "$raw_headers" | tr -d '\r' | awk '
+            /^HTTP\// { block = $0 "\n"; next }
+            { block = block $0 "\n" }
+            END { printf "%s", block }
+        ')
+        status_code=$(printf '%s\n' "$final_block" | head -n 1 | awk '{print $2}')
+        location=$(printf '%s\n' "$final_block" | sed -n 's/^[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*//p' | head -n 1)
+        case "$status_code" in
+            301|302|303|307|308)
+                if [ -n "$location" ]; then
+                    next_url=$(python3 -c 'import sys; from urllib.parse import urljoin; print(urljoin(sys.argv[1], sys.argv[2]))' "$current_url" "$location")
+                    next_host=$(scope_url_host "$next_url")
+                    if ! scope_domain_in_scope "$next_host"; then
+                        printf '%s -> %s (out-of-scope redirect not followed)\n' \
+                            "$current_url" "$next_url" >> "$SCAN_DIR/scope_blocked_redirects.txt"
+                        raw_headers=""
+                        break
+                    fi
+                    if [ "$hop" -ge 5 ]; then
+                        printf '%s -> %s (redirect limit reached; not followed)\n' \
+                            "$current_url" "$next_url" >> "$SCAN_DIR/scope_blocked_redirects.txt"
+                        raw_headers=""
+                        break
+                    fi
+                    current_url="$next_url"
+                    hop=$((hop + 1))
+                    continue
+                fi
+                ;;
+        esac
+        break
+    done
+    if [ -z "$raw_headers" ]; then
+        echo "  WARN: no final in-scope HTTP response headers from $host" >&2
+        continue
+    fi
+    headers="$final_block"
     if [ -z "$headers" ]; then
         echo "  WARN: no HTTP response headers from $host" >&2
         continue
@@ -258,7 +299,9 @@ while IFS= read -r host; do
     fi
 done < "$HOSTS_FILE"
 HEADER_ISSUES=$(count_lines "$SCAN_DIR/missing_headers.txt")
+BLOCKED_REDIRECTS=$(count_lines "$SCAN_DIR/scope_blocked_redirects.txt")
 echo "  Missing security headers: $HEADER_ISSUES hosts affected"
+echo "  Out-of-scope redirects not followed: $BLOCKED_REDIRECTS"
 echo ""
 
 TOTAL=$((CVE_COUNT + EXP_COUNT + MIS_COUNT + TO_COUNT + MANUAL_COUNT))
@@ -277,6 +320,7 @@ Hosts scanned: $HOST_COUNT
 - Manual check hits: $MANUAL_COUNT
 - Missing security headers: $HEADER_ISSUES hosts
 - Redirects observed (excluded from totals): $REDIRECT_COUNT
+- Out-of-scope redirects not followed: $BLOCKED_REDIRECTS
 - **Total findings: $TOTAL**
 
 ## Critical/High Findings

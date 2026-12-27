@@ -257,6 +257,25 @@ check_contains "$SCOPE_AN_OUT/scan/2026-01-08/hosts.txt" "https://alpha.example.
 check_not_contains "$SCOPE_AN_OUT/scan/2026-01-08/hosts.txt" "evil.test" "analyzer drops out-of-scope host"
 
 echo ""
+echo "== Analyzer: does not follow out-of-scope redirects =="
+REDIR_AN_OUT="$WORK/analyzer-redirect"
+mkdir -p "$REDIR_AN_OUT/recon/2026-01-09"
+cat > "$REDIR_AN_OUT/recon/2026-01-09/live_urls.txt" <<'TXT'
+https://outredirect.example.com
+TXT
+: > "$WORK/analyzer-redirect-curl.log"
+env BUG_BOUNTY_DATE=2026-01-09 BUGBOUNTY_TARGET_DIR="$REDIR_AN_OUT" \
+    SCOPE_DOMAINS_FILE="$WORK/fixtures/scope-domains.txt" \
+    MOCK_CURL_LOG="$WORK/analyzer-redirect-curl.log" \
+    bash "$SCRIPTS/run-analyzer.sh" example.com > "$WORK/analyzer-redirect.log" 2>&1
+if [ $? -ne 0 ]; then fail "analyzer out-of-scope redirect run exited non-zero"; else pass "analyzer out-of-scope redirect run exited zero"; fi
+REDIR_SCAN="$REDIR_AN_OUT/scan/2026-01-09"
+check_contains "$REDIR_SCAN/scope_blocked_redirects.txt" "https://outredirect.example.com -> https://evil.test/escape (out-of-scope redirect not followed)" "out-of-scope redirect recorded"
+if grep -q "evil.test" "$WORK/analyzer-redirect-curl.log"; then fail "mock curl was asked for out-of-scope redirect target"; else pass "out-of-scope redirect target never requested"; fi
+if [ -s "$REDIR_SCAN/missing_headers.txt" ]; then fail "out-of-scope redirect host should not produce missing-headers finding"; else pass "out-of-scope redirect host skipped for header finding"; fi
+check_contains "$REDIR_SCAN/summary.md" "Out-of-scope redirects not followed: 1" "analyzer summary blocked redirect count"
+
+echo ""
 echo "== Monitor: legacy import + first run =="
 LEGACY="$WORK/bugbounty/anthropic/monitor"
 mkdir -p "$LEGACY" "$OUT/monitor"

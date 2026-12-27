@@ -61,3 +61,48 @@ Runtime output: `~/bugbounty/targets/shopify/recon/2026-12-25/`
   `vendorvoice.shopifycloud.com`, `nsolid-test-console.shopifycloud.com`). Review
   each candidate before testing.
 - No active requests were made to Shopify hosts in this run.
+
+## Active Recon (curated first-party roots) — 2026-12-27
+Approval: explicit user approval for full/active recon against 13 curated
+first-party roots only (no broad `*.shopify.com` target list).
+Runtime output: `~/bugbounty/targets/shopify/recon/2026-12-27/`
+Runner: `HTTPX_THREADS=3 NMAP_TIMING=2 NMAP_TOP_PORTS=10 MAX_URLS=2000 GAU_THREADS=2`
+Roots: `www.shopify.com admin.shopify.com accounts.shopify.com partners.shopify.com api.shopify.com checkout.shopify.com help.shopify.com developers.shopify.com shop.app shop.com shopify.plus help.shop.app shopifyinbox.com`
+
+### Stats
+- In-scope subdomains: **28** (0 new vs passive baseline)
+- Live hosts (httpx): **24**
+- URL discovery: **3,413 in-scope URLs** after post-run scope filtering
+  (3,446 raw lines; dropped 33 out-of-scope lines: 32 apex `shopify.com`,
+  1 `www.shopifyinbox.com`)
+- Open ports (nmap `-T2 --top-ports 10`): only 80/443 on live hosts
+- CT (crt.sh): partial; failed for `admin.shopify.com`, `api.shopify.com`,
+  `shop.com`, `shopify.plus`, `help.shop.app`
+
+### Notable live observations (no vulnerability candidates yet)
+- `www.shopify.com` — 200 (marketing site)
+- `help.shopify.com` — 302; `beta.help.shopify.com` — 301; `help.shop.app`,
+  `accounts.shopify.com` — 403 Cloudflare challenge
+- `developers.shopify.com` — 301 (redirect likely leaves scope; analyzer now
+  refuses out-of-scope redirects)
+- `partners.shopify.com`, `shop.app`, `newhelp.shopify.com` — 301
+- `checkout.shopify.com`, `beta-help.shopify.com`, `classic-help.shopify.com`
+  — 404 "Store unavailable"
+- 10 `*.staging.admin.shopify.com` hosts (plus one more in subdomain list) —
+  403/access denied
+- URL buckets: `help.shop.app` 2,000; `developers.shopify.com` 785;
+  `shopify.plus` 284; `accounts.shopify.com` 95; `api.shopify.com` 150
+  (incl. HTTP :80); `www.shopify.com` 77; `shopifyinbox.com` 15;
+  `admin.shopify.com` 1
+
+### Safety notes
+- Archived `shopify.plus` URLs reference third-party organizations
+  (`regima-*`, `culture-kings-usa-inc`, `tf-apparel-pty-ltd-1`, user/store IDs)
+  — never request those paths; any authenticated `shopify.plus` check is limited
+  to the owner's own organization.
+- Archived `accounts.shopify.com` URLs contain stale flow tokens
+  (`lookup`, `select`, `session-service/login` states) — not findings; do not
+  replay them.
+- Staging admin hosts were only fingerprinted (403); no brute force or further
+  probing.
+- Active recon did not run nuclei/analyzer yet; no `vulns/` entries created.
