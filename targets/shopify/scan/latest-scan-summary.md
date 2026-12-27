@@ -50,3 +50,44 @@ without resolving the Cloudflare challenge.
 - No vulnerability identified. No state-changing requests were made.
 - Raw response body/headers containing live session/CSRF tokens were deleted
   after extracting this non-sensitive summary.
+
+## Approved Browser Baseline — Stage 2A (2026-12-27 20:11 UTC)
+- **Approval:** user replied `approve admin browser baseline`.
+- **Tool:** local headless Chromium (Playwright 1.64.1) seeded with the local
+  cookie jar, no password/OTP entry.
+- **Limits:** one authenticated load + one unauthenticated control load of
+  `https://admin.shopify.com/store/basil022-research`, 5 seconds apart; main-frame
+  navigation locked to that exact store path; non-Shopify hosts blocked; no
+  clicks or form submissions.
+- **Runtime evidence (mode 600, not committed):**
+  `store-authenticated/admin-browser-results.json`,
+  `store-authenticated/admin-browser-auth.png`,
+  `store-authenticated/admin-browser-unauth-control.png`.
+
+### Authenticated load
+- `HTTP 200`, final URL unchanged, title
+  `basil022-research · Home · Shopify Plus`.
+- Rendered the store admin Home (sidebar for Orders/Products/Customers/Apps etc.,
+  onboarding copy for `basil022-research`) with no Cloudflare challenge and no
+  login/password prompt.
+- Admin SPA load produced normal asset/API GETs and automatic first-party POSTs
+  for telemetry/home instrumentation (`/api/collect`, monorail, OTLP,
+  `AdminNotifications`-style operations, `HomeCardView`,
+  `HomeFeedItemInteraction`, `ShopAccessUpdate/destinations`, and
+  `/api/shopify/basil022-research`). No clicks or form submissions were made by
+  the script; request bodies were not recorded.
+- One image failed normally (`ERR_BLOCKED_BY_ORB`, gravatar via cdn.shopify.com).
+- No vulnerability candidate identified; nothing added to `vulns/`.
+
+### Unauthenticated control load
+- Server initially returned `HTTP 200` for the shell HTML, then the SPA attempted
+  to navigate to `https://admin.shopify.com/login?errorHint=no_cookie_session`.
+- That out-of-approved-path navigation was blocked by the scope lock, so no
+  login page was loaded. No admin data or store handle rendered without cookies;
+  the app falls back to login. Expected behavior; no issue.
+
+### Next-stage notes
+- The browser session works reliably for future approved read-only checks.
+- Observed high-signal surfaces in the authenticated shell to consider later:
+  permission boundaries, Apps/OAuth, Agentic channel, Sidekick, and storefront.
+- Any further authenticated probes require new explicit approval before running.
