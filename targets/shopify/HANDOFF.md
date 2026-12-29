@@ -57,9 +57,10 @@ baseline manual checks (0 hits), critical/high nuclei per-host batches
 (0 hits, ~4h38m), and header recheck (best-practice header observations only,
 no impact). Passive monitor refreshed 2026-12-29. Next manual endpoint batch
 deferred to a fresh session and still requires explicit approval there. **On
-2026-12-29 the 4-item read-only GET/HEAD approval request (6 requests total) was
-presented to the user and explicitly approved; the exact batch was delegated to
-`vuln-analyzer` (results pending in runtime `scan/2026-12-29-endpoints/`).**
+2026-12-29 the user approved the 4-item read-only GET/HEAD batch (6 requests
+total); `vuln-analyzer` executed 1 of 6 before the approved stop condition fired
+(item 1 returned 301 to out-of-scope `https://shopify.dev/`, not followed). The
+remaining 5 requests were NOT sent and need fresh explicit approval to resume.**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -136,6 +137,17 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
     tests 228 pass; runtime/workspace copies synced.
   - Outputs copied to runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`
     (diff-verified); earlier dirs untouched. No candidates; no `vulns/` file.
+- Approved manual endpoint batch 2026-12-29 (partial, 1 of 6 requests sent):
+  `vuln-analyzer` PASSed local `scope-guard.sh` checks for all 4 hosts, then
+  sent only item 1 — `GET https://developers.shopify.com/services/find_subdomain.json`
+  → `301`, `Location: https://shopify.dev/` (out-of-scope; not followed;
+  generic Cloudflare 301 body, 167 bytes; no sensitive data, no 429/5xx).
+  Per the approved stop condition the batch stopped immediately with no
+  retries; remaining 5 requests (api.shopify.com `/graphql` GET+HEAD,
+  help.shop.app stats/view.json, shopifyinbox.com 2× `.well-known`) NOT sent.
+  0 candidates; no `vulns/` file. Outputs runtime
+  `scan/2026-12-29-endpoints/` (`scope_check.txt`, `requests.txt`, `raw/`,
+  `summary.md`; mode 600).
 - Local recon endpoint review (passive, no network) noted future
   approval-gated manual endpoints: `developers.shopify.com/services/find_subdomain.json`,
   `api.shopify.com/graphql` + `/auth/*` scope URLs, `help.shopify.com` /
@@ -164,35 +176,38 @@ step is a narrowly scoped manual review, not more broad scanning. Workspace
 remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
 outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
-**Approval status (2026-12-29): APPROVED BY USER — DELEGATED to `vuln-analyzer`
-as pure read-only probing; results pending in runtime
-`scan/2026-12-29-endpoints/`.** Exact batch = 6 requests (5 GET + 1 HEAD)
-on 4 allowlisted hosts: `developers.shopify.com` and `help.shop.app` (2 of the
-12 live production hosts) plus `api.shopify.com` and `shopifyinbox.com` (2
-curated allowlisted roots that were not live in the 2026-12-27 active recon).
-All hosts re-verified against `scope-domains.txt` in this session. Delegated to
-`vuln-analyzer` with scope verification, >=1s spacing, no redirects, and stop
-conditions; results go in the new runtime `scan/2026-12-29-endpoints/` dir.
+**Status (2026-12-29): BATCH PARTIALLY EXECUTED — 1 of 6 requests sent;
+AWAITING FRESH EXPLICIT APPROVAL to resume the remaining 5 requests.**
+`vuln-analyzer` PASSed local scope checks for all 4 hosts and sent only item 1;
+it returned `301` to out-of-scope `https://shopify.dev/` (recorded, not
+followed), which triggered the approved stop condition and ended the batch with
+no retries. Results in runtime `scan/2026-12-29-endpoints/`; 0 candidates.
+Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
+`developers.shopify.com` and `help.shop.app` (2 of the 12 live production
+hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
+roots that were not live in the 2026-12-27 active recon). All hosts re-verified
+against `scope-domains.txt`. Resume request = items 2–4 only (5 requests), same
+limits/stop conditions, with fresh explicit user approval.
 
 Proposed first approval batch (≤10–15 read-only unauthenticated GET/HEAD
 requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
 429/challenge/5xx; never follow out-of-scope redirects):
-1. `GET https://developers.shopify.com/services/find_subdomain.json` — one
-   request; review response for info leak/usable parameters (no fuzzing).
-   (`developers.shopify.com` 301'd to out-of-scope `https://shopify.dev` in the
-   2026-12-29 header recheck; record status/Location only and do not follow.)
-2. `GET/HEAD https://api.shopify.com/graphql` — check allowed methods/headers
-   only; do NOT POST or introspect yet (GraphQL introspection is intentionally
-   allowed as a resource by policy; any query needs separate approval).
-   (`api.shopify.com` was not live in 2026-12-27 recon; first check
-   reachability/status.)
+1. `GET https://developers.shopify.com/services/find_subdomain.json` — DONE
+   2026-12-29: `301`, `Location: https://shopify.dev/` (out-of-scope, not
+   followed; generic Cloudflare 301 page). No candidate.
+2. `GET/HEAD https://api.shopify.com/graphql` — PENDING (not sent); check
+   allowed methods/headers only; do NOT POST or introspect yet (GraphQL
+   introspection is intentionally allowed as a resource by policy; any query
+   needs separate approval). (`api.shopify.com` was not live in 2026-12-27
+   recon; first check reachability/status.)
 3. `GET https://help.shop.app/api/v2/help_center/en-us/articles/360057799931/stats/view.json`
-   — one sample request; help.shop.app appears Zendesk-backed (still listed in
-   policy scope; confirm third-party-backed eligibility before reporting).
+   — PENDING (not sent); one sample request; help.shop.app appears Zendesk-backed
+   (still listed in policy scope; confirm third-party-backed eligibility before
+   reporting).
 4. `GET https://shopifyinbox.com/.well-known/openid-configuration` and
-   `/.well-known/security.txt` — two requests (non-core medium scope).
-   (`shopifyinbox.com` was not live in 2026-12-27 recon; first check
-   reachability/status.)
+   `/.well-known/security.txt` — PENDING (not sent); two requests (non-core
+   medium scope). (`shopifyinbox.com` was not live in 2026-12-27 recon; first
+   check reachability/status.)
 - Not in first batch: archived `accounts.shopify.com` state/verify tokens,
   `shopify.plus` third-party org paths, authenticated store/admin requests,
   staging/dev hosts.
@@ -206,9 +221,11 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
 ## Queued Work After Analyzer
 1. Automated analyzer coverage on the 12 production hosts is complete (manual
    baseline pass, critical/high nuclei per-host batches, header recheck):
-   0 candidates. Follow-up manual endpoint batch pending approval (see Next
-   Action); if a candidate emerges, request `finding-validator` reproduction/PoC
-   approval. Never treat scanner output as verified.
+   0 candidates. Follow-up manual endpoint batch partially executed 2026-12-29
+   (1 of 6 requests; stopped on approved out-of-scope-redirect stop condition;
+   5 remaining requests await fresh explicit approval — see Next Action); if a
+   candidate emerges, request `finding-validator` reproduction/PoC approval.
+   Never treat scanner output as verified.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
@@ -265,3 +282,11 @@ Use a fresh `bounty-lead` session with a short prompt:
   batch to `vuln-analyzer` with scope verification, >=1s spacing, no redirect
   following, no retries, and stop conditions; results pending in runtime
   `scan/2026-12-29-endpoints/`.
+- 2026-12-29 (batch partial): `vuln-analyzer` confirmed scope check PASS for all
+  4 hosts and sent 1 of 6 requests — `GET https://developers.shopify.com/services/find_subdomain.json`
+  → `301` `Location: https://shopify.dev/` (out-of-scope; not followed; generic
+  301 page; no sensitive data/429/5xx). Approved out-of-scope-redirect stop
+  condition fired; batch stopped with no retries; remaining 5 requests (items
+  2–4) NOT sent; 0 candidates; no `vulns/` file. Artifacts runtime
+  `scan/2026-12-29-endpoints/` (mode 600). Resuming items 2–4 needs fresh
+  explicit user approval.
