@@ -58,9 +58,10 @@ baseline manual checks (0 hits), critical/high nuclei per-host batches
 no impact). Passive monitor refreshed 2026-12-29. Next manual endpoint batch
 deferred to a fresh session and still requires explicit approval there. **On
 2026-12-29 the 4-item read-only GET/HEAD approval request (6 requests total) was
-presented to the user and is awaiting explicit approval; no active requests
-were sent.** No confirmed findings; no `vulns/vulns-*.json` exists yet;
-lifecycle `lead → validated → poc_ready → reported` none reached.
+presented to the user and explicitly approved; the exact batch was delegated to
+`vuln-analyzer` (results pending in runtime `scan/2026-12-29-endpoints/`).**
+No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
+`lead → validated → poc_ready → reported` none reached.
 
 ### Completed
 - Repo `main` pushed through `27f7d5b`; offline tests: 228 passed, 0 failed
@@ -163,15 +164,15 @@ step is a narrowly scoped manual review, not more broad scanning. Workspace
 remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
 outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
-**Approval status (2026-12-29): PRESENTED TO USER — AWAITING EXPLICIT APPROVAL.
-No active requests have been sent.** Exact batch = 6 requests (5 GET + 1 HEAD)
+**Approval status (2026-12-29): APPROVED BY USER — DELEGATED to `vuln-analyzer`
+as pure read-only probing; results pending in runtime
+`scan/2026-12-29-endpoints/`.** Exact batch = 6 requests (5 GET + 1 HEAD)
 on 4 allowlisted hosts: `developers.shopify.com` and `help.shop.app` (2 of the
 12 live production hosts) plus `api.shopify.com` and `shopifyinbox.com` (2
 curated allowlisted roots that were not live in the 2026-12-27 active recon).
-All hosts re-verified against `scope-domains.txt` in this session. On approval,
-delegate this exact batch to `vuln-analyzer` as pure read-only probing (or
-`finding-validator` if framed as validation); record results in a new runtime
-`scan/2026-12-29-endpoints/` dir.
+All hosts re-verified against `scope-domains.txt` in this session. Delegated to
+`vuln-analyzer` with scope verification, >=1s spacing, no redirects, and stop
+conditions; results go in the new runtime `scan/2026-12-29-endpoints/` dir.
 
 Proposed first approval batch (≤10–15 read-only unauthenticated GET/HEAD
 requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
@@ -259,3 +260,8 @@ Use a fresh `bounty-lead` session with a short prompt:
   passive `recon/2026-12-27/endpoints.txt`; none probed in prior analyzer runs).
   Awaiting explicit user approval before any active request or delegation. No
   requests sent; no new scan artifacts; no `vulns/` file.
+- 2026-12-29 (approved): User replied "proceed" — explicit approval for the
+  exact 6-request (5 GET + 1 HEAD) 4-host batch. Lead delegated the bounded
+  batch to `vuln-analyzer` with scope verification, >=1s spacing, no redirect
+  following, no retries, and stop conditions; results pending in runtime
+  `scan/2026-12-29-endpoints/`.
