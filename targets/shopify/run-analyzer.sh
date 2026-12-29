@@ -12,13 +12,19 @@
 #   BUG_BOUNTY_DATE       Run date, YYYY-MM-DD (default: today)
 #   SCOPE_DOMAINS_FILE    Scope allowlist file (default: $OUTPUT_DIR/scope-domains.txt)
 #   NUCLEI_RATE_LIMIT     Nuclei requests per second (default: 50)
+#   NUCLEI_SEVERITY       Optional severity filter for all nuclei scans (cves
+#                         defaults to critical,high,medium; other classes
+#                         default to unfiltered when unset)
+#   SKIP_NUCLEI           Set 1 to skip nuclei scans (e.g. header-only recheck)
+#   SKIP_MANUAL_CHECKS    Set 1 to skip the manual path probes
 #   MANUAL_CHECK_DELAY    Seconds to sleep after each manual curl probe (default: 0)
 #
 # Inputs (from $OUTPUT_DIR/recon/<date or latest>/):
 #   live_urls.txt (preferred) or live_hosts.txt (ANSI/status output is parsed)
 # Outputs (under $OUTPUT_DIR/scan/<date>/):
 #   hosts.txt, nuclei_*.txt, manual_checks.txt, redirects.txt,
-#   manual_checks_ignored.txt, missing_headers.txt, summary.md
+#   manual_checks_ignored.txt, missing_headers.txt,
+#   header_check_status.txt, scope_blocked_redirects.txt, summary.md
 
 set -uo pipefail
 
@@ -135,22 +141,29 @@ echo ""
 : > "$SCAN_DIR/nuclei_takeovers.txt"
 NUCLEI_RATE="${NUCLEI_RATE_LIMIT:-50}"
 MANUAL_DELAY="${MANUAL_CHECK_DELAY:-0}"
+NUCLEI_SEVERITY="${NUCLEI_SEVERITY:-}"
+NUCLEI_SEV_ARGS=()
+if [ -n "$NUCLEI_SEVERITY" ]; then
+    NUCLEI_SEV_ARGS=(-severity "$NUCLEI_SEVERITY")
+fi
 
-if have nuclei; then
+if [ "${SKIP_NUCLEI:-0}" = "1" ]; then
+    echo "[1-4/5] Skipping nuclei scans (SKIP_NUCLEI=1)"
+elif have nuclei; then
     echo "[1/5] Running nuclei CVE scans..."
-    if ! nuclei -l "$HOSTS_FILE" -t http/cves/ -severity critical,high,medium -dr -rl "$NUCLEI_RATE" \
+    if ! nuclei -l "$HOSTS_FILE" -t http/cves/ -severity "${NUCLEI_SEVERITY:-critical,high,medium}" -dr -rl "$NUCLEI_RATE" \
         -silent -o "$SCAN_DIR/nuclei_cves.txt" 2>"$SCAN_DIR/nuclei_cves.err"; then
         echo "  WARN: nuclei CVE scan exited non-zero; see nuclei_cves.err" >&2
     fi
 
     echo "[2/5] Running nuclei exposure scans..."
-    if ! nuclei -l "$HOSTS_FILE" -t http/exposures/ -dr -rl "$NUCLEI_RATE" \
+    if ! nuclei -l "$HOSTS_FILE" -t http/exposures/ "${NUCLEI_SEV_ARGS[@]}" -dr -rl "$NUCLEI_RATE" \
         -silent -o "$SCAN_DIR/nuclei_exposures.txt" 2>"$SCAN_DIR/nuclei_exposures.err"; then
         echo "  WARN: nuclei exposure scan exited non-zero; see nuclei_exposures.err" >&2
     fi
 
     echo "[3/5] Running nuclei misconfiguration scans..."
-    if ! nuclei -l "$HOSTS_FILE" -t http/misconfiguration/ -dr -rl "$NUCLEI_RATE" \
+    if ! nuclei -l "$HOSTS_FILE" -t http/misconfiguration/ "${NUCLEI_SEV_ARGS[@]}" -dr -rl "$NUCLEI_RATE" \
         -silent -o "$SCAN_DIR/nuclei_misconfig.txt" 2>"$SCAN_DIR/nuclei_misconfig.err"; then
         echo "  WARN: nuclei misconfiguration scan exited non-zero; see nuclei_misconfig.err" >&2
     fi
@@ -162,7 +175,7 @@ if have nuclei; then
     scope_filter_file_in_scope "$SUBS_FILE" "$SCOPED_SUBS_FILE"
     sort -u "$SCOPED_SUBS_FILE" -o "$SCOPED_SUBS_FILE" 2>/dev/null || true
     if [ -s "$SCOPED_SUBS_FILE" ]; then
-        if ! nuclei -l "$SCOPED_SUBS_FILE" -t http/takeovers/ -dr -rl "$NUCLEI_RATE" \
+        if ! nuclei -l "$SCOPED_SUBS_FILE" -t http/takeovers/ "${NUCLEI_SEV_ARGS[@]}" -dr -rl "$NUCLEI_RATE" \
             -silent -o "$SCAN_DIR/nuclei_takeovers.txt" 2>"$SCAN_DIR/nuclei_takeovers.err"; then
             echo "  WARN: nuclei takeover scan exited non-zero; see nuclei_takeovers.err" >&2
         fi
@@ -194,6 +207,9 @@ echo "[5/5] Running manual checks..."
 COMMON_PATHS="/.env /.git/ /.svn/ /.DS_Store /.htaccess /.htpasswd /wp-config.php.bak /config.xml /debug /phpinfo.php /server-status /server-info /actuator /actuator/env /api/swagger /api/docs /graphql /console /admin /administrator"
 BASELINE_TOKEN=".bb-baseline-$$-${RANDOM:-0}"
 
+if [ "${SKIP_MANUAL_CHECKS:-0}" = "1" ]; then
+    echo "[5/5] Skipping manual checks (SKIP_MANUAL_CHECKS=1)"
+else
 while IFS= read -r host; do
     [ -z "$host" ] && continue
     base="${host%/}"
@@ -229,6 +245,7 @@ while IFS= read -r host; do
         esac
     done
 done < "$HOSTS_FILE"
+fi
 
 MANUAL_COUNT=$(count_lines "$SCAN_DIR/manual_checks.txt")
 REDIRECT_COUNT=$(count_lines "$SCAN_DIR/redirects.txt")
@@ -240,6 +257,7 @@ echo ""
 # developers.shopify.com -> shopify.dev) is never requested.
 echo "=== Security Header Check ==="
 : > "$SCAN_DIR/scope_blocked_redirects.txt"
+: > "$SCAN_DIR/header_check_status.txt"
 while IFS= read -r host; do
     [ -z "$host" ] && continue
     current_url="$host"
@@ -247,8 +265,16 @@ while IFS= read -r host; do
     final_block=""
     hop=0
     while :; do
-        raw_headers=$(curl -sS -D - -o /dev/null --max-time 15 "$current_url" 2>/dev/null || true)
-        [ -z "$raw_headers" ] && break
+        curl_err_file=$(mktemp)
+        raw_headers=$(curl -sS -D - -o /dev/null --max-time 15 "$current_url" 2>"$curl_err_file")
+        curl_rc=$?
+        curl_err=$(tr '\r\n' ' ' < "$curl_err_file" | cut -c1-200)
+        rm -f "$curl_err_file"
+        if [ -z "$raw_headers" ]; then
+            printf '%s -> no headers (curl exit %s%s)\n' "$current_url" "$curl_rc" \
+                "${curl_err:+: $curl_err}" >> "$SCAN_DIR/header_check_status.txt"
+            break
+        fi
         final_block=$(printf '%s\n' "$raw_headers" | tr -d '\r' | awk '
             /^HTTP\// { block = $0 "\n"; next }
             { block = block $0 "\n" }
@@ -290,6 +316,8 @@ while IFS= read -r host; do
         echo "  WARN: no HTTP response headers from $host" >&2
         continue
     fi
+    printf '%s -> HTTP %s (final %s)\n' "$host" "$status_code" "$current_url" \
+        >> "$SCAN_DIR/header_check_status.txt"
     missing=""
     printf '%s' "$headers" | grep -qiE '^strict-transport-security:' || missing="$missing HSTS"
     printf '%s' "$headers" | grep -qiE '^x-frame-options:' || missing="$missing X-Frame-Options"

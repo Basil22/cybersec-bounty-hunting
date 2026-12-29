@@ -124,3 +124,41 @@ without resolving the Cloudflare challenge.
 - No vulnerability candidates; no `vulns/vulns-*.json` created.
 - Coverage follow-up requires fresh explicit approval for a narrowed nuclei
   (critical/high or batched) run and a header-check rerun; see `HANDOFF.md`.
+
+## Critical/High Nuclei Per-Host Batches + Header Recheck — 2026-12-29
+- **Approval:** explicit user approval for critical/high nuclei per-host batches
+  and header recheck on the same 12 production hosts (non-destructive; no
+  auth/POST/manual re-probes).
+- **Script changes:** added env `NUCLEI_SEVERITY`, `SKIP_NUCLEI`,
+  `SKIP_MANUAL_CHECKS`, and `header_check_status.txt` diagnostics; offline tests
+  228 passed, 0 failed; runtime/workspace copies synced.
+- **Runtime outputs:**
+  - `~/bugbounty/targets/shopify/scan/2026-12-29-hdr/` (header recheck)
+  - `~/bugbounty/targets/shopify/scan/2026-12-29-n01` … `2026-12-29-n12`
+    (one host per sequential nuclei batch; diff-verified copies)
+  - `2026-12-27/` and `2026-12-29/` untouched.
+
+### Header recheck (`2026-12-29-hdr`)
+- 12 hosts scanned; 11 recorded best-practice missing-header observations
+  (CSP/XFO/XCTO/Referrer-Policy/Permissions-Policy/HSTS variations).
+- `developers.shopify.com` redirected to out-of-scope `https://shopify.dev`;
+  redirect was blocked/not followed, so no header finding.
+- No curl errors; `header_check_status.txt` has final status/URL per host.
+- Intermittent WAF/response variation observed between runs
+  (accounts.shopify.com, help.shopify.com, beta.help.shopify.com 403↔200).
+- Missing security headers alone have no demonstrated impact → observations
+  only, not vulnerability candidates.
+
+### Nuclei critical/high per-host batches (`n01`–`n12`)
+- `NUCLEI_SEVERITY=critical,high`, `NUCLEI_RATE_LIMIT=5`, redirects disabled,
+  manual probes skipped; each `hosts.txt` contained exactly one in-scope host.
+- All 12 batches exited 0 (~4h38m total; mean ~23m9s/host).
+- **0 hits** across CVE / exposure / misconfiguration / takeover templates; all
+  `nuclei_*.err` files empty; no 429/5xx/scope-guard stop events.
+- Takeover templates ran once (n01) against the 13 production subdomains: 0 hits.
+
+### Outcome
+- No vulnerability candidates; no `vulns/vulns-*.json` created.
+- Automated coverage of the 12 curated production hosts is now exhausted with
+  0 hits; next step is an approval-gated manual endpoint batch (see
+  `HANDOFF.md`).

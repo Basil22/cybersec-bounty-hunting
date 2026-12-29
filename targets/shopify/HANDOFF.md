@@ -52,10 +52,12 @@ Runtime: `~/bugbounty/targets/shopify/`
   before further authenticated browser/curl work. Never paste cookies in chat.
 
 ## Current Status (2026-12-29)
-Stage: production-only analyzer pass **completed** (approved); no findings, but
-partial coverage (nuclei template-path bug + header-check timeouts). Passive
-monitor refreshed 2026-12-29. No confirmed findings; no `vulns/vulns-*.json`
-exists yet; lifecycle `lead → validated → poc_ready → reported` none reached.
+Stage: automated coverage complete for the 12 curated production hosts:
+baseline manual checks (0 hits), critical/high nuclei per-host batches
+(0 hits, ~4h38m), and header recheck (best-practice header observations only,
+no impact). Passive monitor refreshed 2026-12-29. No confirmed findings; no
+`vulns/vulns-*.json` exists yet; lifecycle
+`lead → validated → poc_ready → reported` none reached.
 
 ### Completed
 - Repo `main` pushed through `27f7d5b`; offline tests: 228 passed, 0 failed
@@ -111,14 +113,40 @@ exists yet; lifecycle `lead → validated → poc_ready → reported` none reach
     (`shopify.plus`, `shop.app`, `shop.com`, `help.shop.app`, `shopifyinbox.com`,
     `basil022-research.myshopify.com`, `shopifysvc.com`, `shopify.io`).
   - Outputs runtime `monitor/summary-2026-12-29-0522.md`, `monitor/ct_new.txt`.
+- Approved critical/high nuclei per-host + header recheck 2026-12-29 (explicit
+  user approval, non-destructive; 12 production hosts; `NUCLEI_SEVERITY=critical,high`,
+  `NUCLEI_RATE_LIMIT=5`, redirects disabled, no auth/POST/manual re-probes):
+  - Header recheck `runtime scan/2026-12-29-hdr/`: 11/12 hosts missing at least
+    one best-practice header (CSP/XFO/XCTO/Referrer-Policy/Permissions-Policy/HSTS);
+    `developers.shopify.com` redirected out of scope to `https://shopify.dev`
+    and was blocked/not followed; no curl errors. Intermittent response variation
+    between runs (accounts.shopify.com, help.shopify.com, beta.help.shopify.com
+    403↔200). Header observations only — no impact, not candidates.
+  - Critical/high nuclei batches `runtime scan/2026-12-29-n01..n12/` (one host
+    each, sequential; total ~4h38m, mean ~23m9s/host): **0** CVE / exposure /
+    misconfiguration / takeover hits; takeover template ran once on the 13
+    production subdomains (0 hits); no stop conditions; all stderr files empty;
+    each `hosts.txt` had exactly 1 in-scope host.
+  - Script extended with env `NUCLEI_SEVERITY`, `SKIP_NUCLEI`,
+    `SKIP_MANUAL_CHECKS` and `header_check_status.txt` diagnostics; offline
+    tests 228 pass; runtime/workspace copies synced.
+  - Outputs copied to runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`
+    (diff-verified); earlier dirs untouched. No candidates; no `vulns/` file.
+- Local recon endpoint review (passive, no network) noted future
+  approval-gated manual endpoints: `developers.shopify.com/services/find_subdomain.json`,
+  `api.shopify.com/graphql` + `/auth/*` scope URLs, `help.shopify.com` /
+  `help.shop.app` API paths (help.shop.app appears Zendesk-backed), and
+  `shopifyinbox.com/.well-known/*`. Archived accounts tokens not replayed;
+  `shopify.plus` third-party org paths untouched.
 - Repo summaries:
   - `targets/shopify/recon/latest-summary.md` (passive + active recon + monitor)
   - `targets/shopify/scan/latest-scan-summary.md` (store baseline + Stage 2A +
-    production analyzer pass)
+    production analyzer pass + critical/high nuclei/header follow-up)
 
 ### Blocked / Not Done
-- Analyzer coverage incomplete (nuclei + header check); requires fresh explicit
-  approval for a rerun (see Next Action).
+- High-signal manual follow-up: automated surface on the 12 curated hosts is
+  exhausted with 0 hits; any targeted endpoint probes require fresh explicit
+  approval (see Next Action).
 - Authenticated admin follow-up (read-only page walk / permission boundaries):
   blocked on fresh cookie export and explicit new approval; limited-permission
   staff test account not created yet.
@@ -126,59 +154,41 @@ exists yet; lifecycle `lead → validated → poc_ready → reported` none reach
 - Optional passive monitor retry for the 8 roots skipped by crt.sh 502
   (auto-allowed).
 
-## Next Action (Approval Required — Coverage Follow-up)
-Analyzer manual checks completed with 0 hits; two coverage gaps remain. Prepare
-a **fresh, narrowly scoped approval request** before any active rerun. The
-prepared workspace is `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`
-(scope files unchanged; `run-analyzer.sh` now fixed to `http/...` template
-paths; `recon/2026-12-27/live_urls.txt` = the same 12 production hosts;
-`all_subdomains.txt` = 13 production subdomains).
+## Next Action (Approval Required — High-Signal Manual Follow-up)
+Automated coverage of the 12 curated hosts is complete with zero hits; the next
+step is a narrowly scoped manual review, not more broad scanning. Workspace
+remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
+outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
-**Volume warning before rerunning as-is:** with fixed paths, the script would
-run ~6,756 templates (cves 4,924 after severity filter, exposures 719,
-misconfiguration 1,040, takeovers 73) × 12 hosts — ≈81k+ requests minimum and
-multiple hours at `NUCLEI_RATE_LIMIT=5` (templates can send >1 request). Do NOT
-run this full set without explicit quantification in the approval request.
-Recommended narrower plan to request approval for:
-- Nuclei critical/high only (e.g., cves critical+high ≈3,155, exposures ≈102,
-  misconfiguration ≈441, takeovers high 71 → ≈3,769 templates; still sizeable —
-  consider per-category or per-host batches) at ≤5 req/s, redirects disabled.
-- Security-header check only for the 12 hosts (one GET per host, in-scope
-  redirects only), and capture diagnostic status/error per host so a timeout is
-  recorded instead of silently yielding 0 missing headers.
-- Keep `MANUAL_CHECK_DELAY=0.5`; skip repeating the 288 manual probes if not
-  needed, or keep them if the user prefers one full pass (~276 probes).
-- If approving full rerun, use a fresh date label (e.g.
-  `BUG_BOUNTY_DATE=2026-12-29-rerun`) to preserve the first-pass outputs.
-
-Exact full-command form (do not run without fresh approval):
-```bash
-cd ~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target
-BUG_BOUNTY_DATE=2026-12-29-rerun NUCLEI_RATE_LIMIT=5 MANUAL_CHECK_DELAY=0.5 \
-  bash run-analyzer.sh \
-  www.shopify.com accounts.shopify.com beta.help.shopify.com \
-  beta-help.shopify.com checkout.shopify.com classic-help.shopify.com \
-  developers.shopify.com help.shop.app help.shopify.com \
-  newhelp.shopify.com partners.shopify.com shop.app
-```
-- Not sent: no cookies/auth, no POSTs, no custom exploit payloads, no staging/dev
-  hosts, no third-party org paths.
+Proposed first approval batch (≤10–15 read-only unauthenticated GET/HEAD
+requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
+429/challenge/5xx; never follow out-of-scope redirects):
+1. `GET https://developers.shopify.com/services/find_subdomain.json` — one
+   request; review response for info leak/usable parameters (no fuzzing).
+2. `GET/HEAD https://api.shopify.com/graphql` — check allowed methods/headers
+   only; do NOT POST or introspect yet (GraphQL introspection is intentionally
+   allowed as a resource by policy; any query needs separate approval).
+3. `GET https://help.shop.app/api/v2/help_center/en-us/articles/360057799931/stats/view.json`
+   — one sample request; help.shop.app appears Zendesk-backed (still listed in
+   policy scope; confirm third-party-backed eligibility before reporting).
+4. `GET https://shopifyinbox.com/.well-known/openid-configuration` and
+   `/.well-known/security.txt` — two requests (non-core medium scope).
+- Not in first batch: archived `accounts.shopify.com` state/verify tokens,
+  `shopify.plus` third-party org paths, authenticated store/admin requests,
+  staging/dev hosts.
 - Stop conditions: abort on persistent 429/Cloudflare challenge, 5xx/network
-  spike; never follow out-of-scope redirects; do not retry storms; stop and
-  report if header-timeout diagnostic persists.
-- After approved rerun: copy new scan outputs into runtime
-  `~/bugbounty/targets/shopify/scan/<date>/` (never overwrite `2026-12-27/` or
-  `2026-12-29/`), review, create candidate entries only in
-  `vulns/vulns-<date>.json` with `status: "lead"`, `verified: false`, update repo
-  scan summary + this handoff.
-- Delegation: Lead asks approval first, then delegates the run to
-  `vuln-analyzer` subagent with the exact command/paths/stop conditions; only
-  the Lead delegates.
+  spike; never follow out-of-scope redirects; do not retry storms.
+- Delegation: Lead asks approval first, then delegates to `finding-validator`
+  (or `vuln-analyzer` for pure probing) with exact URLs/method/limits; only the
+  Lead delegates. Any candidate stays `lead`, `verified: false` until approved
+  validation.
 
 ## Queued Work After Analyzer
-1. No analyzer candidates from the 2026-12-29 first pass; if a rerun yields
-   hits, review manually and request approval for `finding-validator`
-   reproduction/PoC. Never treat scanner output as verified.
+1. Automated analyzer coverage on the 12 production hosts is complete (manual
+   baseline pass, critical/high nuclei per-host batches, header recheck):
+   0 candidates. Follow-up manual endpoint batch pending approval (see Next
+   Action); if a candidate emerges, request `finding-validator` reproduction/PoC
+   approval. Never treat scanner output as verified.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
@@ -211,3 +221,11 @@ Use a fresh `bounty-lead` session with a short prompt:
   header check inconclusive); fixed template paths to `http/...` + re-synced
   agents/tests (228 pass); passive monitor refresh (879 CT additions, 8 crt.sh
   502 roots skipped). No confirmed findings; no `vulns/` file.
+- 2026-12-29 (follow-up): Approved critical/high nuclei per-host batches
+  (`n01`–`n12`) + header recheck (`hdr`) on 12 production hosts; 0 nuclei hits
+  (~4h38m total at 5 req/s, no stop events/errors); header observations only
+  (11/12 missing best-practice headers; developers.shopify.com out-of-scope
+  redirect blocked); script gained `NUCLEI_SEVERITY`/`SKIP_NUCLEI`/
+  `SKIP_MANUAL_CHECKS` + header diagnostics; new runtime scan dirs copied
+  (diff-verified). No candidates; local passive review noted manual-follow-up
+  endpoints for future approval.
