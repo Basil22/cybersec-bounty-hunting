@@ -106,3 +106,17 @@ Roots: `www.shopify.com admin.shopify.com accounts.shopify.com partners.shopify.
 - Staging admin hosts were only fingerprinted (403); no brute force or further
   probing.
 - Active recon did not run nuclei/analyzer yet; no `vulns/` entries created.
+
+## Passive Monitor Refresh — 2026-12-29
+- Mode: auto-allowed passive `bash run-monitor.sh`; baseline `2026-12-29-0522`.
+- CT diff: **879 new subdomains** recorded only (819 `shopifycloud.com`,
+  58 `shopifycs.com`, 2 `pci.shopifyinc.com`; many staging/dev/test-style
+  names — not probed).
+- CVEs: 0 new high CVEs.
+- DNS: first baseline saved (24 records), no changes.
+- Partial coverage: crt.sh HTTP 502 skipped 8 roots without disturbing their
+  baselines (`shopify.plus`, `shop.app`, `shop.com`, `help.shop.app`,
+  `shopifyinbox.com`, `basil022-research.myshopify.com`, `shopifysvc.com`,
+  `shopify.io`).
+- Runtime outputs: `monitor/summary-2026-12-29-0522.md`,
+  `monitor/ct_new.txt`, `state/known_subdomains.txt`, `state/dns_state.json`.

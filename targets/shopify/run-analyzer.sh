@@ -138,19 +138,19 @@ MANUAL_DELAY="${MANUAL_CHECK_DELAY:-0}"
 
 if have nuclei; then
     echo "[1/5] Running nuclei CVE scans..."
-    if ! nuclei -l "$HOSTS_FILE" -t cves/ -severity critical,high,medium -dr -rl "$NUCLEI_RATE" \
+    if ! nuclei -l "$HOSTS_FILE" -t http/cves/ -severity critical,high,medium -dr -rl "$NUCLEI_RATE" \
         -silent -o "$SCAN_DIR/nuclei_cves.txt" 2>"$SCAN_DIR/nuclei_cves.err"; then
         echo "  WARN: nuclei CVE scan exited non-zero; see nuclei_cves.err" >&2
     fi
 
     echo "[2/5] Running nuclei exposure scans..."
-    if ! nuclei -l "$HOSTS_FILE" -t exposures/ -dr -rl "$NUCLEI_RATE" \
+    if ! nuclei -l "$HOSTS_FILE" -t http/exposures/ -dr -rl "$NUCLEI_RATE" \
         -silent -o "$SCAN_DIR/nuclei_exposures.txt" 2>"$SCAN_DIR/nuclei_exposures.err"; then
         echo "  WARN: nuclei exposure scan exited non-zero; see nuclei_exposures.err" >&2
     fi
 
     echo "[3/5] Running nuclei misconfiguration scans..."
-    if ! nuclei -l "$HOSTS_FILE" -t misconfiguration/ -dr -rl "$NUCLEI_RATE" \
+    if ! nuclei -l "$HOSTS_FILE" -t http/misconfiguration/ -dr -rl "$NUCLEI_RATE" \
         -silent -o "$SCAN_DIR/nuclei_misconfig.txt" 2>"$SCAN_DIR/nuclei_misconfig.err"; then
         echo "  WARN: nuclei misconfiguration scan exited non-zero; see nuclei_misconfig.err" >&2
     fi
@@ -162,7 +162,7 @@ if have nuclei; then
     scope_filter_file_in_scope "$SUBS_FILE" "$SCOPED_SUBS_FILE"
     sort -u "$SCOPED_SUBS_FILE" -o "$SCOPED_SUBS_FILE" 2>/dev/null || true
     if [ -s "$SCOPED_SUBS_FILE" ]; then
-        if ! nuclei -l "$SCOPED_SUBS_FILE" -t takeovers/ -dr -rl "$NUCLEI_RATE" \
+        if ! nuclei -l "$SCOPED_SUBS_FILE" -t http/takeovers/ -dr -rl "$NUCLEI_RATE" \
             -silent -o "$SCAN_DIR/nuclei_takeovers.txt" 2>"$SCAN_DIR/nuclei_takeovers.err"; then
             echo "  WARN: nuclei takeover scan exited non-zero; see nuclei_takeovers.err" >&2
         fi

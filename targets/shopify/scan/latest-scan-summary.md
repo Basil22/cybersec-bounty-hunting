@@ -91,3 +91,36 @@ without resolving the Cloudflare challenge.
 - Observed high-signal surfaces in the authenticated shell to consider later:
   permission boundaries, Apps/OAuth, Agentic channel, Sidekick, and storefront.
 - Any further authenticated probes require new explicit approval before running.
+
+## Production-Only Analyzer Pass — 2026-12-29
+- **Approval:** explicit user approval (`Approved — run the production analyzer pass`).
+- **Command:** from prepared workspace
+  `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`:
+  `BUG_BOUNTY_DATE=2026-12-29 NUCLEI_RATE_LIMIT=5 MANUAL_CHECK_DELAY=0.5 bash run-analyzer.sh`
+  with the 12 curated production roots.
+- **Scope (12 production hosts only):** `www.shopify.com`, `accounts.shopify.com`,
+  `beta.help.shopify.com`, `beta-help.shopify.com`, `checkout.shopify.com`,
+  `classic-help.shopify.com`, `developers.shopify.com`, `help.shop.app`,
+  `help.shopify.com`, `newhelp.shopify.com`, `partners.shopify.com`, `shop.app`.
+  Takeover list: 13 production subdomains. No staging/dev/preview or third-party
+  org paths.
+- **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-29/`
+  (identical to workspace output; `scan/2026-12-27/` untouched).
+
+### Results
+- **Manual baseline-aware checks:** 0 hits; 88 informational redirects
+  (62× HTTP 301, 26× HTTP 302; `newhelp` 20, `developers` 20, `beta.help` 20,
+  `help.shopify.com` 19, `help.shop.app` 9); 0 out-of-scope redirects followed.
+- **Nuclei:** reported 0 CVE/exposure/misconfiguration/takeover hits but **no
+  nuclei coverage** — all four runs aborted with `no templates provided for
+  scan`. Installed nuclei-templates v10 layout requires `http/cves/` etc.;
+  script fixed afterwards (repo/runtime/workspace) to use `http/...` paths.
+- **Security header check:** **inconclusive** — no final response headers were
+  captured for any of the 12 hosts (empty `missing_headers.txt` is not a clean
+  result; likely curl timeout after the manual probe sequence).
+- **Stop conditions:** none triggered in observed output.
+
+### Outcome
+- No vulnerability candidates; no `vulns/vulns-*.json` created.
+- Coverage follow-up requires fresh explicit approval for a narrowed nuclei
+  (critical/high or batched) run and a header-check rerun; see `HANDOFF.md`.

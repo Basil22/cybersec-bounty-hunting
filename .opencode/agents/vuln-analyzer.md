@@ -89,7 +89,9 @@ map into prioritized, candidate security findings for the Finding Validator.
 
 ## Your Tools
 - `nuclei` — template scanning with safe/rate-limited templates
-  - `-t cves/`, `-t exposures/`, `-t misconfiguration/`, `-t takeovers/`
+  - `-t http/cves/`, `-t http/exposures/`, `-t http/misconfiguration/`,
+    `-t http/takeovers/` (nuclei-templates v10 layout; bare `cves/` finds no
+    templates and aborts with “no templates provided for scan”)
   - `-severity critical,high,medium` and `-rl` rate limits
 - `curl` — baseline-aware manual endpoint and response-header checks (approved)
 - `python3` — parsing, normalization, structured JSON generation
@@ -103,10 +105,10 @@ map into prioritized, candidate security findings for the Finding Validator.
    `scan/<date>/hosts.txt`.
 3. With approval, run rate-limited nuclei with safe templates against
    `hosts.txt` and the in-scope subdomain list:
-   - `nuclei -l hosts.txt -t cves/ -severity critical,high,medium -rl 50 -silent -o nuclei_cves.txt`
-   - `nuclei -l hosts.txt -t exposures/ -rl 50 -silent -o nuclei_exposures.txt`
-   - `nuclei -l hosts.txt -t misconfiguration/ -rl 50 -silent -o nuclei_misconfig.txt`
-   - `nuclei -l all_subdomains.txt -t takeovers/ -rl 50 -silent -o nuclei_takeovers.txt`
+   - `nuclei -l hosts.txt -t http/cves/ -severity critical,high,medium -rl 50 -silent -o nuclei_cves.txt`
+   - `nuclei -l hosts.txt -t http/exposures/ -rl 50 -silent -o nuclei_exposures.txt`
+   - `nuclei -l hosts.txt -t http/misconfiguration/ -rl 50 -silent -o nuclei_misconfig.txt`
+   - `nuclei -l all_subdomains.txt -t http/takeovers/ -rl 50 -silent -o nuclei_takeovers.txt`
 4. Review technology hints from `tech_stack.txt` for known CVE candidates.
 5. With approval, run baseline-aware manual checks (implemented by
    `run-analyzer.sh`) for common misconfigurations:
