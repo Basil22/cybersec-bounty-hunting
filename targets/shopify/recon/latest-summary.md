@@ -88,8 +88,8 @@ Roots: `www.shopify.com admin.shopify.com accounts.shopify.com partners.shopify.
 - `partners.shopify.com`, `shop.app`, `newhelp.shopify.com` — 301
 - `checkout.shopify.com`, `beta-help.shopify.com`, `classic-help.shopify.com`
   — 404 "Store unavailable"
-- 10 `*.staging.admin.shopify.com` hosts (plus one more in subdomain list) —
-  403/access denied
+- 12 `*.staging.admin.shopify.com` hosts — 403/access denied (staging/dev;
+  excluded from analyzer)
 - URL buckets: `help.shop.app` 2,000; `developers.shopify.com` 785;
   `shopify.plus` 284; `accounts.shopify.com` 95; `api.shopify.com` 150
   (incl. HTTP :80); `www.shopify.com` 77; `shopifyinbox.com` 15;

@@ -4,6 +4,8 @@ Program: Shopify Bug Bounty (HackerOne) — https://hackerone.com/shopify
 Policy: https://bugbounty.shopify.com/policy.md (scope snapshot 2026-11-11)
 
 ## Files in This Directory
+- `HANDOFF.md` — cross-session state: current stage, approvals, blockers, next
+  actions, artifact paths (read this first in every new session)
 - `run-recon.sh` — `--passive` (subfinder + crt.sh) or full active recon
   (approval required); default scans all configured roots
 - `run-analyzer.sh` — active nuclei + baseline-aware manual checks (approval
