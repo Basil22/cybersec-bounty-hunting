@@ -55,8 +55,9 @@ Runtime: `~/bugbounty/targets/shopify/`
 Stage: automated coverage complete for the 12 curated production hosts:
 baseline manual checks (0 hits), critical/high nuclei per-host batches
 (0 hits, ~4h38m), and header recheck (best-practice header observations only,
-no impact). Passive monitor refreshed 2026-12-29. No confirmed findings; no
-`vulns/vulns-*.json` exists yet; lifecycle
+no impact). Passive monitor refreshed 2026-12-29. Next manual endpoint batch
+deferred to a fresh session and still requires explicit approval there. No
+confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
 ### Completed
@@ -229,3 +230,6 @@ Use a fresh `bounty-lead` session with a short prompt:
   `SKIP_MANUAL_CHECKS` + header diagnostics; new runtime scan dirs copied
   (diff-verified). No candidates; local passive review noted manual-follow-up
   endpoints for future approval.
+- 2026-12-29 (end): User asked to continue the proposed manual endpoint batch
+  in a new session; no active requests were run in this session. Fresh session
+  must obtain explicit approval for the 4-item GET/HEAD batch in Next Action.
