@@ -508,3 +508,14 @@ Use a fresh `bounty-lead` session with a short prompt:
   `summary.md`, `operations.txt`, `run_batch.js`, 9 PNGs, 9 visible-text
   files, headings files. Result is inconclusive on the permission boundary;
   next is a longer-settle re-run of the same 9 pages pending approval.
+- 2026-12-31 (longer-settle re-run approved): User replied "Go" — explicit
+  approval for a longer-settle re-run of the same 9 approved pages on
+  `admin.shopify.com/store/basil022-research` via Playwright headless
+  Chromium. Only changes: wait up to ~20s per page for content to settle
+  (rendered content / network idle, stable ~1.5s) before capture; sequential,
+  >=3s between pages; 25s navigation timeout. Same guardrails (main frame
+  locked to the store path; subrequests only Shopify first-party hosts;
+  no clicks/typing/forms/API calls; stop on 429/challenge/5xx/nav error/
+  login redirect/unexpected sensitive data). Delegated to `vuln-analyzer`;
+  output runtime `scan/2026-12-31-staff-permwalk-long/` (mode 600/700).
+  Result pending.
