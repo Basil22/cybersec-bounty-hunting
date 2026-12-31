@@ -162,3 +162,35 @@ without resolving the Cloudflare challenge.
 - Automated coverage of the 12 curated production hosts is now exhausted with
   0 hits; next step is an approval-gated manual endpoint batch (see
   `HANDOFF.md`).
+
+## Approved Manual Endpoint Batch — 2026-12-29 / Resume 2026-12-31
+- **Approval:** explicit user approval for a bounded 4-item read-only
+  unauthenticated GET/HEAD batch (6 requests max: 5 GET + 1 HEAD; ~1 req/s; no
+  cookies/auth, no POST/introspection/payloads; never follow out-of-scope
+  redirects). 2026-12-31 resume approved with per-item redirect handling
+  (record, don't follow, continue); batch-abort stays 429/challenge/5xx/
+  timeout/sensitive data.
+- **Scope check:** `scope-guard.sh` allowlist verification PASS for all 4 hosts
+  (`developers.shopify.com`, `api.shopify.com`, `help.shop.app`,
+  `shopifyinbox.com`).
+- **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-29-endpoints/`
+  (`scope_check.txt`, `requests.txt`, `raw/`, `summary.md`; mode 600).
+
+### Results (4 of 6 requests sent)
+- Item 1 (2026-12-29): `GET https://developers.shopify.com/services/find_subdomain.json`
+  → `301` `Location: https://shopify.dev/` (out-of-scope; recorded, not
+  followed; initial run stopped on the approved out-of-scope-redirect stop
+  condition).
+- Item 2 (2026-12-31): `GET` + `HEAD https://api.shopify.com/graphql` → both
+  `404` with a generic Shopify "Store unavailable" HTML page; no redirect.
+- Item 3 (2026-12-31): `GET https://help.shop.app/api/v2/help_center/en-us/articles/360057799931/stats/view.json`
+  → `403` Cloudflare challenge (`cf-mitigated: challenge`; generic "Verifying
+  your connection..." page, no application response). Batch-abort stop
+  condition triggered; no retries.
+- Item 4 (NOT SENT): `GET https://shopifyinbox.com/.well-known/openid-configuration`
+  and `GET https://shopifyinbox.com/.well-known/security.txt` — pending fresh
+  explicit approval.
+
+### Outcome
+- No vulnerability candidates; no `vulns/vulns-*.json` created.
+- No 429/5xx/timeout/sensitive data observed; no redirects followed.

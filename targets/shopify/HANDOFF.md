@@ -51,17 +51,20 @@ Runtime: `~/bugbounty/targets/shopify/`
   cookie session expired `2026-12-27T20:12:03Z`; a fresh local export is needed
   before further authenticated browser/curl work. Never paste cookies in chat.
 
-## Current Status (2026-12-29)
+## Current Status (2026-12-31)
 Stage: automated coverage complete for the 12 curated production hosts:
 baseline manual checks (0 hits), critical/high nuclei per-host batches
 (0 hits, ~4h38m), and header recheck (best-practice header observations only,
 no impact). Passive monitor refreshed 2026-12-29. Next manual endpoint batch
 deferred to a fresh session and still requires explicit approval there. **On
 2026-12-29 the user approved the 4-item read-only GET/HEAD batch (6 requests
-total); `vuln-analyzer` executed 1 of 6 before the approved stop condition fired
-(item 1 returned 301 to out-of-scope `https://shopify.dev/`, not followed). On
-2026-12-31 the user approved resuming the remaining 5 requests with per-item
-redirect handling; delegated to `vuln-analyzer` (results pending).**
+total). 4 of 6 requests have now been sent across two approved runs: item 1
+(`developers.shopify.com`) returned 301 to out-of-scope `https://shopify.dev/`;
+the 2026-12-31 resume sent `api.shopify.com` `/graphql` GET+HEAD → 404 generic
+"Store unavailable" page, and `help.shop.app` article stats → 403 Cloudflare
+challenge (`cf-mitigated: challenge`), which triggered the approved batch-abort
+stop condition. The last 2 requests (`shopifyinbox.com` 2× `.well-known`) were
+NOT sent and need fresh explicit approval.**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -149,6 +152,18 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
   0 candidates; no `vulns/` file. Outputs runtime
   `scan/2026-12-29-endpoints/` (`scope_check.txt`, `requests.txt`, `raw/`,
   `summary.md`; mode 600).
+- Resume of approved manual endpoint batch 2026-12-31 (3 of 5 resume requests
+  sent; 4 of 6 overall): local scope re-check PASS for the 3 hosts;
+  `GET` and `HEAD https://api.shopify.com/graphql` → `404` generic Shopify
+  "Store unavailable" HTML (no redirect; normal `_shopify_essential` set-cookie
+  in raw headers only; no sensitive data in summary); `GET
+  https://help.shop.app/api/v2/help_center/en-us/articles/360057799931/stats/view.json`
+  → `403` Cloudflare challenge (`cf-mitigated: challenge`, "Verifying your
+  connection..." page), which triggered the approved batch-abort stop
+  condition. No retries; last 2 requests (`shopifyinbox.com/.well-known/
+  openid-configuration`, `/.well-known/security.txt`) NOT sent. 0 candidates;
+  no `vulns/` file. Artifacts updated in runtime
+  `scan/2026-12-29-endpoints/` (mode 600).
 - Local recon endpoint review (passive, no network) noted future
   approval-gated manual endpoints: `developers.shopify.com/services/find_subdomain.json`,
   `api.shopify.com/graphql` + `/auth/*` scope URLs, `help.shopify.com` /
@@ -177,20 +192,24 @@ step is a narrowly scoped manual review, not more broad scanning. Workspace
 remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
 outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
-**Status (2026-12-31): RESUME APPROVED — DELEGATED to `vuln-analyzer` for the
-remaining 5 requests (items 2–4: api.shopify.com `/graphql` GET+HEAD,
-help.shop.app stats/view.json, shopifyinbox.com 2× `.well-known`); results
-pending in runtime `scan/2026-12-29-endpoints/`.** 2026-12-29 run: 1 of 6
-requests sent — item 1 returned `301` to out-of-scope `https://shopify.dev/`
-(recorded, not followed), which triggered the approved stop condition and ended
-that run with no retries. Exact batch = 6 requests (5 GET + 1 HEAD) on 4
-allowlisted hosts: `developers.shopify.com` and `help.shop.app` (2 of the 12
-live production hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated
-allowlisted roots not live in the 2026-12-27 active recon). All hosts re-verified
-against `scope-domains.txt`. **Resume amendment (approved): an item's
-out-of-scope redirect is recorded, not followed, and the batch continues to the
-next approved item; batch-abort stays 429/challenge/5xx/timeout/sensitive
-data.**
+**Status (2026-12-31): BATCH PARTIALLY EXECUTED — 4 of 6 requests sent;
+AWAITING FRESH EXPLICIT APPROVAL for the last 2 requests.** 2026-12-29 run:
+1 of 6 (item 1 → `301` to out-of-scope `https://shopify.dev/`, recorded, not
+followed). 2026-12-31 approved resume sent 3 of 5: GET+HEAD
+`api.shopify.com/graphql` → `404` ("Store unavailable" HTML, no redirect);
+GET help.shop.app article stats → `403` Cloudflare challenge
+(`cf-mitigated: challenge`), which triggered the approved batch-abort stop
+condition (no retries; items 05–06 not sent). Remaining: `GET
+https://shopifyinbox.com/.well-known/openid-configuration` and `GET
+https://shopifyinbox.com/.well-known/security.txt` (2 requests; fresh approval
+required). Results in runtime `scan/2026-12-29-endpoints/`; 0 candidates.
+Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
+`developers.shopify.com` and `help.shop.app` (2 of the 12 live production
+hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
+roots not live in the 2026-12-27 active recon). All hosts re-verified against
+`scope-domains.txt`. **Resume amendment (approved): an item's out-of-scope
+redirect is recorded, not followed, and the batch continues to the next
+approved item; batch-abort stays 429/challenge/5xx/timeout/sensitive data.**
 
 Proposed first approval batch (≤10–15 read-only unauthenticated GET/HEAD
 requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
@@ -198,19 +217,19 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
 1. `GET https://developers.shopify.com/services/find_subdomain.json` — DONE
    2026-12-29: `301`, `Location: https://shopify.dev/` (out-of-scope, not
    followed; generic Cloudflare 301 page). No candidate.
-2. `GET/HEAD https://api.shopify.com/graphql` — PENDING (not sent); check
-   allowed methods/headers only; do NOT POST or introspect yet (GraphQL
-   introspection is intentionally allowed as a resource by policy; any query
-   needs separate approval). (`api.shopify.com` was not live in 2026-12-27
-   recon; first check reachability/status.)
+2. `GET/HEAD https://api.shopify.com/graphql` — DONE 2026-12-31: both returned
+   `404` with a generic Shopify "Store unavailable" HTML page (no redirect, no
+   sensitive data). No candidate; no POST/introspection attempted.
 3. `GET https://help.shop.app/api/v2/help_center/en-us/articles/360057799931/stats/view.json`
-   — PENDING (not sent); one sample request; help.shop.app appears Zendesk-backed
-   (still listed in policy scope; confirm third-party-backed eligibility before
-   reporting).
+   — DONE 2026-12-31: `403` Cloudflare challenge (`cf-mitigated: challenge`,
+   "Verifying your connection..." page; no application response). Batch-abort
+   stop condition triggered here; no candidate. help.shop.app appears
+   Zendesk-backed (still listed in policy scope; confirm third-party-backed
+   eligibility before reporting).
 4. `GET https://shopifyinbox.com/.well-known/openid-configuration` and
-   `/.well-known/security.txt` — PENDING (not sent); two requests (non-core
-   medium scope). (`shopifyinbox.com` was not live in 2026-12-27 recon; first
-   check reachability/status.)
+   `/.well-known/security.txt` — PENDING (NOT SENT; batch aborted at item 3's
+   host); two requests (non-core medium scope). (`shopifyinbox.com` was not
+   live in 2026-12-27 recon; first check reachability/status.)
 - Not in first batch: archived `accounts.shopify.com` state/verify tokens,
   `shopify.plus` third-party org paths, authenticated store/admin requests,
   staging/dev hosts.
@@ -224,11 +243,13 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
 ## Queued Work After Analyzer
 1. Automated analyzer coverage on the 12 production hosts is complete (manual
    baseline pass, critical/high nuclei per-host batches, header recheck):
-   0 candidates. Follow-up manual endpoint batch partially executed 2026-12-29
-   (1 of 6 requests; stopped on approved out-of-scope-redirect stop condition;
-   5 remaining requests await fresh explicit approval — see Next Action); if a
-   candidate emerges, request `finding-validator` reproduction/PoC approval.
-   Never treat scanner output as verified.
+   0 candidates. Follow-up manual endpoint batch partially executed across
+   2026-12-29 and 2026-12-31 (4 of 6 requests sent; stopped on approved
+   out-of-scope-redirect then Cloudflare-challenge stop conditions; last 2
+   requests — `shopifyinbox.com` `.well-known` ×2 — await fresh explicit
+   approval — see Next Action); if a candidate emerges, request
+   `finding-validator` reproduction/PoC approval. Never treat scanner output as
+   verified.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
@@ -298,3 +319,12 @@ Use a fresh `bounty-lead` session with a short prompt:
   per-item out-of-scope redirect handling (record, don't follow, continue;
   batch-abort unchanged). Lead delegated the bounded resume to `vuln-analyzer`
   in the same session; results pending in runtime `scan/2026-12-29-endpoints/`.
+- 2026-12-31 (resume partial): `vuln-analyzer` scope re-check PASS and sent 3
+  of 5 resume requests: `api.shopify.com/graphql` GET+HEAD → `404` generic
+  Shopify "Store unavailable" page (no redirect); `help.shop.app` article
+  stats → `403` Cloudflare challenge (`cf-mitigated: challenge`), triggering
+  the approved batch-abort stop condition (no retries). Overall 4 of 6 sent;
+  last 2 (`shopifyinbox.com` `.well-known/openid-configuration` and
+  `/.well-known/security.txt`) NOT sent and need fresh explicit approval.
+  0 candidates; no `vulns/` file. Artifacts updated in runtime
+  `scan/2026-12-29-endpoints/` (mode 600).
