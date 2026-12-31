@@ -65,9 +65,14 @@ req 04 help.shop.app article stats → 403 Cloudflare challenge
 (`cf-mitigated: challenge`); req 05
 `shopifyinbox.com/.well-known/openid-configuration` → `curl` exit 60 TLS
 hostname mismatch (no HTTP response); req 06 (`/.well-known/security.txt`) not
-sent. New observation: `shopifyinbox.com` TLS cert mismatch (last CT certs
-issued 2026-02-03, expired 2026-05-04) — bounded characterization approved by
-user 2026-12-31 and delegated to `vuln-analyzer` (results pending).**
+sent. Follow-up TLS/DNS characterization of `shopifyinbox.com` completed
+2026-12-31 (6/6 ops, no abort trigger, 0 candidates): resolves to
+`185.38.109.200`; TLS presents self-signed cert `O=comhostnew-proxy,
+CN=localhost` (notBefore 2026-08-14; SANs localhost/127.0.0.1/::1); HTTP and
+HTTPS `301` redirect to out-of-scope `http://meadh-nxo.info/shopifyinbox.com?...`
+(not followed). CT history shows Shopify-era GTS certs last expired
+2026-05-04. Assessment: consistent with decommissioning/third-party parking;
+no security impact demonstrated.**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -195,6 +200,11 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 - High-signal manual follow-up: automated surface on the 12 curated hosts is
   exhausted with 0 hits; any targeted endpoint probes require fresh explicit
   approval (see Next Action).
+- `shopifyinbox.com`: TLS/DNS characterization (2026-12-31) indicates a
+  decommissioned / third-party parked domain (self-signed `CN=localhost` cert,
+  HTTP(S) 301 to out-of-scope parking URL; last CT cert expired 2026-05-04);
+  0 candidates. Human-only follow-up: confirm ownership / stale scope with the
+  program if still listed as Eligible. No further agent testing planned.
 - Authenticated admin follow-up (read-only page walk / permission boundaries):
   blocked on fresh cookie export and explicit new approval; limited-permission
   staff test account not created yet.
@@ -217,9 +227,11 @@ help.shop.app article stats → `403` Cloudflare challenge; req 05
 hostname mismatch (`SSL: no alternative certificate subject name matches
 target hostname 'shopifyinbox.com'`), no HTTP response, stop condition fired;
 req 06 (`security.txt`) NOT sent. Results in runtime
-`scan/2026-12-29-endpoints/`. **Next: proposed bounded TLS/DNS
-characterization of `shopifyinbox.com` (needs fresh explicit approval; see
-below).**
+`scan/2026-12-29-endpoints/`. **Follow-up: `shopifyinbox.com` TLS/DNS
+characterization completed 2026-12-31 (6/6 ops, 0 candidates; see below). No
+active agent work pending approval; remaining options are the human-run scope
+confirmation for `shopifyinbox.com` and the authenticated admin track (blocked
+on user cookie export + limited-permission staff account).**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -246,9 +258,12 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
 4. `GET https://shopifyinbox.com/.well-known/openid-configuration` and
    `/.well-known/security.txt` — PARTIAL 2026-12-31: first request → `curl`
    exit 60 TLS hostname mismatch (no HTTP response); batch aborted; second
-   request (`/.well-known/security.txt`) NOT sent. Two requests, non-core
-   medium scope; see TLS/DNS follow-up below. (`shopifyinbox.com` was not live
-   in 2026-12-27 recon.)
+   request (`/.well-known/security.txt`) NOT sent. Follow-up TLS/DNS
+   characterization completed 2026-12-31 (below): resolves to `185.38.109.200`,
+   self-signed `CN=localhost` cert, HTTP(S) `301` to out-of-scope parking
+   redirect; assessed decommissioned/parked — 0 candidates. Two requests,
+   non-core medium scope. (`shopifyinbox.com` was not live in 2026-12-27
+   recon.)
 - Not in first batch: archived `accounts.shopify.com` state/verify tokens,
   `shopify.plus` third-party org paths, authenticated store/admin requests,
   staging/dev hosts.
@@ -259,38 +274,48 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
   Lead delegates. Any candidate stays `lead`, `verified: false` until approved
   validation.
 
-### Approved 2026-12-31 — `shopifyinbox.com` TLS/DNS characterization (read-only; delegated to `vuln-analyzer`, results pending)
-Observation: HTTPS to `shopifyinbox.com` fails TLS validation because the
-presented certificate has no SAN matching `shopifyinbox.com`; local CT history
-shows last issuance 2026-02-03 (expiry 2026-05-04). This may simply be a
-retired property — no security impact is established and it is not yet a
-candidate. Bounded characterization proposed (≤6 network operations total,
-~1/s, unauthenticated, no POST, no redirects followed; stop on
-timeout/429/5xx/challenge/sensitive data):
-1. DNS for `shopifyinbox.com` only: `dig +short shopifyinbox.com A`, `AAAA`,
-   `CNAME` (3 lookup queries; no subdomains — `www.shopifyinbox.com` is NOT in
-   `scope-domains.txt` and must not be touched).
-2. One TLS handshake capture: `openssl s_client -connect shopifyinbox.com:443
-   -servername shopifyinbox.com -showcerts` (timeout 15s) — parse subject,
-   issuer, SANs, validity, serial; no HTTP request.
-3. One plain-HTTP request: `GET http://shopifyinbox.com/` (`curl`, no `-L`,
-   `--max-time 15`) — record status/Location/server headers.
-4. One HTTPS `HEAD` with certificate verification disabled (`curl -k -I`,
-   `--max-time 15`) to read response headers only (no body download).
-On approval delegate to `vuln-analyzer`; any candidate stays `lead`,
-`verified: false`; no vulnerability claims without evidence.
+### COMPLETED 2026-12-31 — `shopifyinbox.com` TLS/DNS characterization (read-only; 0 candidates)
+Status: 6 of 6 approved ops performed, no abort trigger; scope check PASS
+(`=shopifyinbox.com`, 13 allow / 10 deny, no deny match). Artifacts in runtime
+`scan/2026-12-31-shopifyinbox-tls/` (mode 600: `scope_check.txt`, `dns.txt`,
+`tls.txt`, `http_plain.headers/.body`, `https_head.headers`, `operations.txt`,
+`summary.md`). `dig` unavailable — per-record lookups used `resolvectl query`
+(A/AAAA/CNAME; `--cname=no` caveat noted in summary).
+Results:
+- DNS tooling: `resolvectl` returned no A/AAAA/CNAME RR (exit 1), yet ops 4–6
+  resolved `shopifyinbox.com` to `185.38.109.200` (raw DNS record type not
+  captured; no further DNS queries approved).
+- TLS (op 4): connected `185.38.109.200`; TLSv1.3; self-signed cert,
+  verification error 18; subject/issuer `O=comhostnew-proxy, CN=localhost`;
+  serial `833098ED22291A5B8EA4C3576CDD9EC5`; notBefore 2026-08-14 19:07:07Z,
+  notAfter 2036-08-14; SANs `DNS:localhost`, `IP:127.0.0.1`, `IP:::1`; not in CT.
+- HTTP (op 5) and HTTPS HEAD `-k` (op 6): both `301` to
+  `http://meadh-nxo.info/shopifyinbox.com?adTagId=2e358950-a8f0-11eb-9027-0a0e703b78cf&fallbackUrl=https%3A%2F%2F4943999.com`
+  (out-of-scope; NOT followed); no `Server` header; plain-HTTP body 160 B.
+- CT comparison (local, 208 rows): last publicly trusted certs 2026-02-03 →
+  2026-05-04 (GTS WE1/WR1, `shopifyinbox.com` / `www.shopifyinbox.com`); no
+  entries after 2026-05-01; current self-signed serial absent. No local
+  references to `shopifyinbox.com` from other hosts (GAU/recon) and no other
+  known subdomains beyond the apex.
+Assessment: most consistent with a decommissioned/third-party parked domain
+(parking-style redirect with adTagId/fallbackUrl). No Shopify trust
+relationship, auth flow, user data, or exploitable impact demonstrated —
+**candidate lead: NO**; no `vulns/` file created. Human follow-up only: if the
+program still lists `shopifyinbox.com` as Eligible, the human may confirm with
+the program whether the domain is intentionally decommissioned / flag stale
+scope. No further agent requests on `shopifyinbox.com` without new approval.
 
 ## Queued Work After Analyzer
 1. Automated analyzer coverage on the 12 production hosts is complete (manual
    baseline pass, critical/high nuclei per-host batches, header recheck):
    0 candidates. Follow-up manual endpoint batch closed 2026-12-31: 5 of 6
    requests attempted, 4 HTTP responses, 0 candidates; stopped on approved
-   redirect/challenge/TLS-error stop conditions. New observation:
-   `shopifyinbox.com` TLS hostname mismatch (last CT cert 2026-02-03, expired
-   2026-05-04) — bounded TLS/DNS characterization approved by user 2026-12-31
-   and delegated to `vuln-analyzer` (results pending). If a candidate emerges, request
-   `finding-validator` reproduction/PoC approval. Never treat scanner output
-   as verified.
+   redirect/challenge/TLS-error stop conditions. `shopifyinbox.com` TLS/DNS
+   characterization completed 2026-12-31: 6/6 ops, no abort; self-signed
+   `CN=localhost` cert, resolved `185.38.109.200`, HTTP(S) 301 to out-of-scope
+   parking URL (not followed); assessed decommissioning/parking — 0 candidates.
+   If a candidate emerges, request `finding-validator` reproduction/PoC
+   approval. Never treat scanner output as verified.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
@@ -390,3 +415,15 @@ Use a fresh `bounty-lead` session with a short prompt:
   429/challenge/5xx/timeout/sensitive data). Lead delegated to
   `vuln-analyzer` in the same session; outputs expected in runtime
   `scan/2026-12-31-shopifyinbox-tls/`.
+- 2026-12-31 (TLS/DNS characterization completed): `vuln-analyzer` performed
+  6/6 approved ops on `shopifyinbox.com` (scope PASS; no abort trigger; 0
+  candidates). Resolved `185.38.109.200`; TLS self-signed
+  `O=comhostnew-proxy, CN=localhost` cert (serial 833098…9EC5, valid
+  2026-08-14→2036-08-14, SANs localhost/127.0.0.1/::1); HTTP and HTTPS HEAD
+  both `301` to out-of-scope
+  `http://meadh-nxo.info/shopifyinbox.com?...&fallbackUrl=https%3A%2F%2F4943999.com`
+  (not followed). CT: last GTS certs expired 2026-05-04; current serial absent.
+  Assessment: decommissioned/third-party parked domain; no security impact
+  demonstrated; no `vulns/` file. Artifacts runtime
+  `scan/2026-12-31-shopifyinbox-tls/` (mode 600). Human follow-up only:
+  confirm ownership/stale scope with program if still listed.

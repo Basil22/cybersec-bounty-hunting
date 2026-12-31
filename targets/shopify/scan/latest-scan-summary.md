@@ -203,3 +203,32 @@ without resolving the Cloudflare challenge.
 - Batch closed 2026-12-31: 6 requests approved (4 items), 5 attempted, 4 HTTP
   responses, 1 TLS failure (item 4 first request), 1 not attempted (item 4
   second request). `shopifyinbox.com` TLS mismatch recorded for follow-up.
+
+## Follow-up — `shopifyinbox.com` TLS/DNS Characterization (2026-12-31)
+
+- **Approval:** user approved the exact 6-op read-only plan 2026-12-31; scope
+  check PASS (`=shopifyinbox.com`, 13 allow / 10 deny, no deny match).
+- **Executed:** 6 of 6 operations, no abort trigger; `dig` unavailable so
+  per-record lookups used `resolvectl query` (A/AAAA/CNAME); TLS handshake via
+  `openssl s_client`; plain-HTTP GET and HTTPS `HEAD -k` via `curl` (no
+  redirect following, no retries).
+- **Results:**
+  - `resolvectl` A/AAAA/CNAME queries returned no RR (exit 1; `--cname=no`
+    caveat noted), but ops 4–6 resolved `shopifyinbox.com` to `185.38.109.200`.
+  - TLS: connected `185.38.109.200`; TLSv1.3; **self-signed** cert
+    `O=comhostnew-proxy, CN=localhost` (serial `833098ED22291A5B8EA4C3576CDD9EC5`,
+    valid 2026-08-14 → 2036-08-14, SANs `localhost`/`127.0.0.1`/`::1`); not in CT.
+  - HTTP GET and HTTPS HEAD both `301` to out-of-scope
+    `http://meadh-nxo.info/shopifyinbox.com?adTagId=...&fallbackUrl=https%3A%2F%2F4943999.com`
+    (recorded, NOT followed); no `Server` header.
+  - Local CT comparison (208 rows): last publicly trusted GTS certs for
+    `shopifyinbox.com`/`www.shopifyinbox.com` issued 2026-02-03, expired
+    2026-05-04; no entries after 2026-05-01.
+- **Assessment:** most consistent with a decommissioned / third-party parked
+  domain. No Shopify trust relationship, auth flow, user data, or exploitable
+  impact demonstrated. **Candidate lead: NO**; no `vulns/vulns-*.json` created.
+  Human-only follow-up: confirm ownership / flag stale scope with the program
+  if `shopifyinbox.com` is still listed as Eligible.
+- **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-shopifyinbox-tls/`
+  (`scope_check.txt`, `dns.txt`, `tls.txt`, `http_plain.headers/.body`,
+  `https_head.headers`, `operations.txt`, `summary.md`; mode 600).
