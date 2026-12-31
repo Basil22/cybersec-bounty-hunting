@@ -243,10 +243,14 @@ characterization completed 2026-12-31 (6/6 ops, 0 candidates; see below).
 Authenticated admin track unblocked 2026-12-31: limited staff account (`Home`
 custom role only) created and staff cookie jar saved locally (mode 600).
 Staff-session verification GET succeeded 2026-12-31 (`200` authenticated
-admin shell for `basil022-research`, staff/non-owner identity, no Settings
-markers in static shell; 0 candidates; runtime `scan/2026-12-31-staff-admin/`).
-Next: bounded read-only permission-boundary plan awaits approval; refresh
-staff cookie jar first (`_shopify_s` expires 08:26:04Z).**
+admin shell for `basil022-research`, staff/non-owner identity; 0 candidates;
+runtime `scan/2026-12-31-staff-admin/`). First permission-boundary page walk
+(9 pages, 2026-12-31) completed: all `200` admin shell, 0 blocked requests,
+0 stop triggers, 0 candidates — but content areas were still loading at the
+~2s capture (settings/payments/themes/domains/orders/products blank;
+`/settings/users` 404; `/customers` requesting an `ineligible404` asset).
+Next: approval for a longer-settle re-run of the same 9 pages to capture
+the rendered content / permission-gate state.**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -334,23 +338,27 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
-3. Authenticated admin track (staff account READY; approval pending):
-   - DONE 2026-12-31: user created custom Store role with only `Home`
-     permission (no Settings/Payment settings/Themes/Apps/Customers/PII) and a
-     staff Admin user on `basil022-research` (second controlled email, invite
-     accepted in a separate browser profile).
-   - Staff cookie jar saved at `~/.config/bugbounty/shopify-staff-cookies.txt`
-     (mode 600; Netscape format converted locally from the browser table
-     export; 4 `.shopify.com` cookies; values never printed/committed). `_shopify_s`
-     expires 2026-12-31T08:26:04Z (re-export if expired).
-   - DONE 2026-12-31: staff-session verification GET → `200` admin shell,
-     store handle present, staff/non-owner identity, no Settings markers;
-     0 candidates; artifacts runtime `scan/2026-12-31-staff-admin/` (mode 600).
-   - NEXT: user re-exports fresh staff cookies (current `_shopify_s` expires
-     08:26:04Z), then approve/run a bounded read-only permission-boundary
-     page walk limited to `admin.shopify.com/store/basil022-research` (own
-     store paths only; review Settings / Payment settings / Themes / buyer
-     PII access; use a browser or read-only GETs; no mutations).
+3. Authenticated admin track (staff session proven; follow-up approval needed):
+   - DONE 2026-12-31: custom Store role with only `Home` permission + staff
+     Admin user on `basil022-research` (second controlled email, invite/OTP
+     in a separate browser profile).
+   - Staff cookie jar `~/.config/bugbounty/shopify-staff-cookies.txt` (mode
+     600; refreshed 2026-12-31 08:33Z, 3 `.shopify.com` cookies:
+     `_merchant_analytics`, `_merchant_essential`, `_shopify_y`; none
+     expired; `_shopify_s` not present/not needed; values never printed).
+   - DONE 2026-12-31: verification GET → `200` admin shell, staff/non-owner
+     identity; artifacts runtime `scan/2026-12-31-staff-admin/` (mode 600).
+   - DONE 2026-12-31: first permission-boundary page walk (9 pages) → all
+     `200` admin shell, 0 blocked requests, 0 stop triggers, 0 candidates;
+     content areas still loading at ~2s capture (`/settings/users` 404;
+     `/customers` requesting an `ineligible404` illustration asset).
+     Artifacts runtime `scan/2026-12-31-staff-permwalk/` (mode 600/700).
+     Inconclusive on the permission boundary.
+   - NEXT: approval for a longer-settle re-run of the same 9 pages (wait for
+     rendered content / network idle up to ~20s per page, no clicks) to
+     capture whether Settings / Payments / Themes / Domains / Customers /
+     Orders / Products render data or permission-denied gates; own store
+     paths only; no mutations.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
@@ -484,3 +492,19 @@ Use a fresh `bounty-lead` session with a short prompt:
   429/challenge/5xx/timeout/sensitive data. Delegated to `vuln-analyzer`;
   raw artifacts runtime `scan/2026-12-31-staff-permwalk/` (mode 600/700).
   Result pending.
+- 2026-12-31 (first permission-boundary page walk result): `vuln-analyzer`
+  completed 9/9 pages sequential (>=2s apart, no clicks/typing/forms) via
+  Playwright headless Chromium; scope + cookie pre-flight PASS (fresh jar,
+  3 cookies, none expired): all 9 main documents HTTP `200` on
+  `admin.shopify.com/store/basil022-research`, 0 redirects, 0 blocked
+  subrequests/origins (4,359 first-party requests allowed), 0 stop triggers,
+  admin shell + identity bootstrap present on all pages, no login pages, no
+  permission-denied phrases, no PII/currency/table rows. Content areas were
+  still loading at ~2s capture: settings/payments/themes/domains/orders/
+  products blank; `/settings/users` 404 not-found; `/customers` had requested
+  an `ineligible404Illustration` asset (permission gate likely rendering).
+  0 candidates; no `vulns/` file. Artifacts runtime
+  `scan/2026-12-31-staff-permwalk/` (mode 600, dir 700): `results.json`,
+  `summary.md`, `operations.txt`, `run_batch.js`, 9 PNGs, 9 visible-text
+  files, headings files. Result is inconclusive on the permission boundary;
+  next is a longer-settle re-run of the same 9 pages pending approval.

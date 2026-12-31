@@ -255,3 +255,31 @@ without resolving the Cloudflare challenge.
 - **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-staff-admin/`
   (`scope_check.txt`, `cookie_check.txt`, `verify.headers`, `verify.body.html`,
   `verify.meta`, `operations.txt`, `summary.md`; mode 600).
+
+## Authenticated Staff Permission-Boundary Page Walk (2026-12-31)
+
+- **Staff account:** custom Store role with only `Home` permission; staff
+  Admin user on `basil022-research` (second controlled email, separate browser
+  profile). Staff cookie jar at `~/.config/bugbounty/shopify-staff-cookies.txt`
+  (mode 600; refreshed 2026-12-31 08:33Z; 3 `.shopify.com` cookies
+  `_merchant_analytics`, `_merchant_essential`, `_shopify_y`; none expired;
+  values never printed).
+- **Approval:** 9 direct page loads via Playwright headless Chromium,
+  sequential, >=2s apart, 25s timeout, no clicks/typing/forms; main frame
+  locked to `admin.shopify.com/store/basil022-research`; subrequests allowed
+  only to Shopify first-party hosts; stop on 429/challenge/5xx/timeout/
+  sensitive data.
+- **Result:** 9/9 pages HTTP `200`, admin shell present, 0 redirects, 0
+  blocked requests (4,359 allowed first-party), 0 stop triggers. Content
+  areas still loading at ~2s capture: `settings`, `settings/payments`,
+  `online_store/themes`, `settings/domains`, `orders`, `products` blank;
+  `settings/users` 404 not-found; `customers` requested an `ineligible404`
+  illustration asset (gate likely rendering). No permission-denied phrases,
+  no PII/data rendered, no sensitive-area 2xx API data observed.
+  **0 candidates**; no `vulns/` file. Capture limitation recorded; batch is
+  inconclusive on the permission boundary (SPA data still pending).
+- **Next:** approval for a longer-settle re-run of the same 9 pages (wait for
+  rendered content / network idle up to ~20s per page) to capture the
+  rendered content or permission-gate state.
+- **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-staff-permwalk/`
+  (mode 600; dir 700).
