@@ -66,7 +66,8 @@ req 04 help.shop.app article stats → 403 Cloudflare challenge
 `shopifyinbox.com/.well-known/openid-configuration` → `curl` exit 60 TLS
 hostname mismatch (no HTTP response); req 06 (`/.well-known/security.txt`) not
 sent. New observation: `shopifyinbox.com` TLS cert mismatch (last CT certs
-issued 2026-02-03, expired 2026-05-04) — characterization pending approval.**
+issued 2026-02-03, expired 2026-05-04) — bounded characterization approved by
+user 2026-12-31 and delegated to `vuln-analyzer` (results pending).**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -258,7 +259,7 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
   Lead delegates. Any candidate stays `lead`, `verified: false` until approved
   validation.
 
-### Proposed next approval — `shopifyinbox.com` TLS/DNS characterization (read-only)
+### Approved 2026-12-31 — `shopifyinbox.com` TLS/DNS characterization (read-only; delegated to `vuln-analyzer`, results pending)
 Observation: HTTPS to `shopifyinbox.com` fails TLS validation because the
 presented certificate has no SAN matching `shopifyinbox.com`; local CT history
 shows last issuance 2026-02-03 (expiry 2026-05-04). This may simply be a
@@ -286,8 +287,8 @@ On approval delegate to `vuln-analyzer`; any candidate stays `lead`,
    requests attempted, 4 HTTP responses, 0 candidates; stopped on approved
    redirect/challenge/TLS-error stop conditions. New observation:
    `shopifyinbox.com` TLS hostname mismatch (last CT cert 2026-02-03, expired
-   2026-05-04) — bounded TLS/DNS characterization proposed in Next Action,
-   awaiting fresh explicit approval. If a candidate emerges, request
+   2026-05-04) — bounded TLS/DNS characterization approved by user 2026-12-31
+   and delegated to `vuln-analyzer` (results pending). If a candidate emerges, request
    `finding-validator` reproduction/PoC approval. Never treat scanner output
    as verified.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
@@ -381,3 +382,11 @@ Use a fresh `bounty-lead` session with a short prompt:
   responses, 0 candidates, no `vulns/` file. Local passive CT review: 208 CT
   entries, latest certs 2026-02-03→2026-05-04. Proposed TLS/DNS
   characterization of `shopifyinbox.com` awaits fresh approval.
+- 2026-12-31 (TLS/DNS characterization approved): User replied "Continue. Go
+  for it." — explicit approval for the bounded read-only `shopifyinbox.com`
+  characterization (≤6 network ops: dig A/AAAA/CNAME, one `openssl s_client`
+  cert capture, one plain-HTTP GET, one HTTPS `HEAD` with `-k`; exact host
+  only, no subdomains, no POST, no redirects, ~1/s, abort on
+  429/challenge/5xx/timeout/sensitive data). Lead delegated to
+  `vuln-analyzer` in the same session; outputs expected in runtime
+  `scan/2026-12-31-shopifyinbox-tls/`.
