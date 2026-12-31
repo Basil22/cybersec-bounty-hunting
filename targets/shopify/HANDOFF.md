@@ -323,8 +323,10 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
    - User creates a limited-permission staff account on `basil022-research` with
      a second controlled email (no Settings/payment/theme/PII permissions) and
      completes invite/OTP manually.
-   - Save fresh session cookies locally to a new `600` file (e.g.
-     `~/.config/bugbounty/shopify-staff-cookies.raw`); do not paste in chat.
+   - Log in as the staff user in a **separate browser profile** (owner and
+     staff cookies must not mix), then export fresh staff session cookies
+     (Netscape format) to a local `600` file:
+     `~/.config/bugbounty/shopify-staff-cookies.txt`. Never paste in chat.
    - Request new approval for a minimal read-only page walk limited to approved
      admin paths and own store.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
