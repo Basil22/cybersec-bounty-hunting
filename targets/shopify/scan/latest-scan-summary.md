@@ -232,3 +232,26 @@ without resolving the Cloudflare challenge.
 - **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-shopifyinbox-tls/`
   (`scope_check.txt`, `dns.txt`, `tls.txt`, `http_plain.headers/.body`,
   `https_head.headers`, `operations.txt`, `summary.md`; mode 600).
+
+## Authenticated Staff-Session Verification (2026-12-31)
+
+- **Setup:** user created a custom **Store** role with only the `Home`
+  permission and a staff Admin user on `basil022-research` (second controlled
+  email, invite/OTP in a separate browser profile). Staff cookie jar saved
+  locally at `~/.config/bugbounty/shopify-staff-cookies.txt` (mode 600,
+  Netscape format, 4 `.shopify.com` cookies: `_merchant_analytics`,
+  `_merchant_essential`, `_shopify_s`, `_shopify_y`; values never printed).
+- **Approval:** one read-only verification GET, no redirects/retries,
+  `--max-time 20`, stop on 429/challenge/5xx/timeout/sensitive data.
+- **Result:** scope PASS (`admin.shopify.com`); 1 request sent at
+  `2026-12-31T08:02:18Z` → curl exit 0, HTTP `200` `text/html` 35,042 B, no
+  redirect, no `cf-mitigated`, server `envoy`. Body (local analysis only):
+  authenticated admin bootstrap shell, store handle `basil022-research`
+  present, staff identity (email differs from owner, `isShopifyStaff:false`),
+  no Settings nav/permission markers in static HTML (SPA-rendered; no JS/API
+  fetched). No stop trigger; **0 candidates**; no `vulns/` file.
+- **Next:** refresh staff cookies (`_shopify_s` expired 08:26:04Z) before an
+  approval-gated, bounded read-only permission-boundary walk on own store.
+- **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-staff-admin/`
+  (`scope_check.txt`, `cookie_check.txt`, `verify.headers`, `verify.body.html`,
+  `verify.meta`, `operations.txt`, `summary.md`; mode 600).

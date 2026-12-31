@@ -239,9 +239,11 @@ req 06 (`security.txt`) NOT sent. Results in runtime
 characterization completed 2026-12-31 (6/6 ops, 0 candidates; see below).
 Authenticated admin track unblocked 2026-12-31: limited staff account (`Home`
 custom role only) created and staff cookie jar saved locally (mode 600).
-First read-only staff-session verification GET approved by user 2026-12-31
-and delegated to `vuln-analyzer` (result pending; `_shopify_s` expires
-08:26:04Z).**
+Staff-session verification GET succeeded 2026-12-31 (`200` authenticated
+admin shell for `basil022-research`, staff/non-owner identity, no Settings
+markers in static shell; 0 candidates; runtime `scan/2026-12-31-staff-admin/`).
+Next: bounded read-only permission-boundary plan awaits approval; refresh
+staff cookie jar first (`_shopify_s` expires 08:26:04Z).**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -338,9 +340,10 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
      (mode 600; Netscape format converted locally from the browser table
      export; 4 `.shopify.com` cookies; values never printed/committed). `_shopify_s`
      expires 2026-12-31T08:26:04Z (re-export if expired).
-   - NEXT: request explicit approval for one read-only verification GET
-     (`https://admin.shopify.com/store/basil022-research` with staff jar) to
-     confirm session + limited access, then a bounded read-only
+   - APPROVED 2026-12-31 ("Go for it!") and delegated to `vuln-analyzer`: one
+     read-only verification GET to `https://admin.shopify.com/store/basil022-research`
+     with staff jar (no redirects, no retries); results pending in runtime
+     `scan/2026-12-31-staff-admin/`. Then propose a bounded read-only
      permission-boundary page walk limited to own store / approved paths.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
@@ -448,3 +451,14 @@ Use a fresh `bounty-lead` session with a short prompt:
   cookie jar (no redirect follow, no retries, 20s timeout, stop on
   429/challenge/5xx/timeout/sensitive data). Lead delegated to
   `vuln-analyzer`; outputs runtime `scan/2026-12-31-staff-admin/` (mode 600).
+- 2026-12-31 (staff verification result): `vuln-analyzer` scope check PASS for
+  `admin.shopify.com`; cookie metadata PASS (4 `.shopify.com` cookies, mode
+  600, pre-expiry check PASS at 08:01:58Z; values never read into output).
+  Sent exactly 1 request at 08:02:18Z: `GET
+  https://admin.shopify.com/store/basil022-research` → curl exit 0, HTTP `200`
+  `text/html` 35,042 B, no redirect, no `cf-mitigated`, server `envoy`.
+  Local body analysis: authenticated admin bootstrap shell true, login page
+  false, store handle present, identity email differs from owner reference,
+  `isShopifyStaff:false`; no Settings nav/permission markers in static HTML
+  (SPA caveat; no JS/API fetched). No stop trigger; 0 candidates; no `vulns/`
+  file. Artifacts runtime `scan/2026-12-31-staff-admin/` (mode 600).
