@@ -64,7 +64,8 @@ the 2026-12-31 resume sent `api.shopify.com` `/graphql` GET+HEAD → 404 generic
 "Store unavailable" page, and `help.shop.app` article stats → 403 Cloudflare
 challenge (`cf-mitigated: challenge`), which triggered the approved batch-abort
 stop condition. The last 2 requests (`shopifyinbox.com` 2× `.well-known`) were
-NOT sent and need fresh explicit approval.**
+NOT sent; on 2026-12-31 the user approved them and they were delegated to
+`vuln-analyzer` (results pending).**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -193,16 +194,17 @@ remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
 outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
 **Status (2026-12-31): BATCH PARTIALLY EXECUTED — 4 of 6 requests sent;
-AWAITING FRESH EXPLICIT APPROVAL for the last 2 requests.** 2026-12-29 run:
-1 of 6 (item 1 → `301` to out-of-scope `https://shopify.dev/`, recorded, not
-followed). 2026-12-31 approved resume sent 3 of 5: GET+HEAD
+FINAL 2 REQUESTS APPROVED AND DELEGATED to `vuln-analyzer`; results pending.**
+2026-12-29 run: 1 of 6 (item 1 → `301` to out-of-scope `https://shopify.dev/`,
+recorded, not followed). 2026-12-31 approved resume sent 3 of 5: GET+HEAD
 `api.shopify.com/graphql` → `404` ("Store unavailable" HTML, no redirect);
 GET help.shop.app article stats → `403` Cloudflare challenge
 (`cf-mitigated: challenge`), which triggered the approved batch-abort stop
-condition (no retries; items 05–06 not sent). Remaining: `GET
+condition (no retries; items 05–06 not sent). Final 2 (`GET
 https://shopifyinbox.com/.well-known/openid-configuration` and `GET
-https://shopifyinbox.com/.well-known/security.txt` (2 requests; fresh approval
-required). Results in runtime `scan/2026-12-29-endpoints/`; 0 candidates.
+https://shopifyinbox.com/.well-known/security.txt`) approved by user
+2026-12-31 and delegated (`vuln-analyzer`); results pending in runtime
+`scan/2026-12-29-endpoints/`. 0 candidates so far.
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -227,9 +229,10 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
    Zendesk-backed (still listed in policy scope; confirm third-party-backed
    eligibility before reporting).
 4. `GET https://shopifyinbox.com/.well-known/openid-configuration` and
-   `/.well-known/security.txt` — PENDING (NOT SENT; batch aborted at item 3's
-   host); two requests (non-core medium scope). (`shopifyinbox.com` was not
-   live in 2026-12-27 recon; first check reachability/status.)
+   `/.well-known/security.txt` — APPROVED 2026-12-31, DELEGATED (results
+   pending; two requests, non-core medium scope). Earlier NOT SENT during the
+   first two runs (batch aborted at item 1, then at item 3's host).
+   (`shopifyinbox.com` was not live in 2026-12-27 recon.)
 - Not in first batch: archived `accounts.shopify.com` state/verify tokens,
   `shopify.plus` third-party org paths, authenticated store/admin requests,
   staging/dev hosts.
@@ -328,3 +331,8 @@ Use a fresh `bounty-lead` session with a short prompt:
   `/.well-known/security.txt`) NOT sent and need fresh explicit approval.
   0 candidates; no `vulns/` file. Artifacts updated in runtime
   `scan/2026-12-29-endpoints/` (mode 600).
+- 2026-12-31 (final 2 approved): User replied "Continue. Go for it." —
+  explicit approval for the final 2 requests (`shopifyinbox.com`
+  `.well-known/openid-configuration` + `.well-known/security.txt`). Lead
+  delegated them to `vuln-analyzer` in the same session with the same limits
+  and stop conditions; results pending in runtime `scan/2026-12-29-endpoints/`.
