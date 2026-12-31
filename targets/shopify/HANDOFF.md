@@ -206,8 +206,15 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
   0 candidates. Human-only follow-up: confirm ownership / stale scope with the
   program if still listed as Eligible. No further agent testing planned.
 - Authenticated admin follow-up (read-only page walk / permission boundaries):
-  blocked on fresh cookie export and explicit new approval; limited-permission
-  staff test account not created yet.
+  **unblocked 2026-12-31** — user created a custom Store role with only the
+  `Home` permission and a staff Admin user on `basil022-research` (second
+  controlled email, invite accepted in a separate browser profile). Staff
+  cookie jar saved locally at `~/.config/bugbounty/shopify-staff-cookies.txt`
+  (mode 600; Netscape format converted locally from browser table export; 4
+  `.shopify.com` cookies: `_merchant_analytics`, `_merchant_essential`,
+  `_shopify_s`, `_shopify_y`; values never printed/committed). Not yet used;
+  first read-only staff-session verification GET awaits fresh explicit
+  approval. Note `_shopify_s` expires 2026-12-31T08:26:04Z.
 - Any PoC/validation: none; no `vulns/` candidates.
 - Optional passive monitor retry for the 8 roots skipped by crt.sh 502
   (auto-allowed).
@@ -228,10 +235,11 @@ hostname mismatch (`SSL: no alternative certificate subject name matches
 target hostname 'shopifyinbox.com'`), no HTTP response, stop condition fired;
 req 06 (`security.txt`) NOT sent. Results in runtime
 `scan/2026-12-29-endpoints/`. **Follow-up: `shopifyinbox.com` TLS/DNS
-characterization completed 2026-12-31 (6/6 ops, 0 candidates; see below). No
-active agent work pending approval; remaining options are the human-run scope
-confirmation for `shopifyinbox.com` and the authenticated admin track (blocked
-on user cookie export + limited-permission staff account).**
+characterization completed 2026-12-31 (6/6 ops, 0 candidates; see below).
+Authenticated admin track unblocked 2026-12-31: limited staff account (`Home`
+custom role only) created and staff cookie jar saved locally (mode 600);
+first read-only staff-session verification GET awaits fresh explicit
+approval.**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -319,16 +327,19 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
-3. Authenticated admin track (separate session, user-blocked):
-   - User creates a limited-permission staff account on `basil022-research` with
-     a second controlled email (no Settings/payment/theme/PII permissions) and
-     completes invite/OTP manually.
-   - Log in as the staff user in a **separate browser profile** (owner and
-     staff cookies must not mix), then export fresh staff session cookies
-     (Netscape format) to a local `600` file:
-     `~/.config/bugbounty/shopify-staff-cookies.txt`. Never paste in chat.
-   - Request new approval for a minimal read-only page walk limited to approved
-     admin paths and own store.
+3. Authenticated admin track (staff account READY; approval pending):
+   - DONE 2026-12-31: user created custom Store role with only `Home`
+     permission (no Settings/Payment settings/Themes/Apps/Customers/PII) and a
+     staff Admin user on `basil022-research` (second controlled email, invite
+     accepted in a separate browser profile).
+   - Staff cookie jar saved at `~/.config/bugbounty/shopify-staff-cookies.txt`
+     (mode 600; Netscape format converted locally from the browser table
+     export; 4 `.shopify.com` cookies; values never printed/committed). `_shopify_s`
+     expires 2026-12-31T08:26:04Z (re-export if expired).
+   - NEXT: request explicit approval for one read-only verification GET
+     (`https://admin.shopify.com/store/basil022-research` with staff jar) to
+     confirm session + limited access, then a bounded read-only
+     permission-boundary page walk limited to own store / approved paths.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
