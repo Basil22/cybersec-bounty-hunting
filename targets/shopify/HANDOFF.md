@@ -1,6 +1,6 @@
 # Shopify Hunt — Cross-Session Handoff
 
-Last updated: 2026-12-29 (UTC)
+Last updated: 2026-12-31 (UTC)
 Target: Shopify HackerOne (`basil022`)
 Repo: `cybersec-bounty-hunting` (branch `main`)
 Runtime: `~/bugbounty/targets/shopify/`
@@ -59,8 +59,9 @@ no impact). Passive monitor refreshed 2026-12-29. Next manual endpoint batch
 deferred to a fresh session and still requires explicit approval there. **On
 2026-12-29 the user approved the 4-item read-only GET/HEAD batch (6 requests
 total); `vuln-analyzer` executed 1 of 6 before the approved stop condition fired
-(item 1 returned 301 to out-of-scope `https://shopify.dev/`, not followed). The
-remaining 5 requests were NOT sent and need fresh explicit approval to resume.**
+(item 1 returned 301 to out-of-scope `https://shopify.dev/`, not followed). On
+2026-12-31 the user approved resuming the remaining 5 requests with per-item
+redirect handling; delegated to `vuln-analyzer` (results pending).**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -176,18 +177,20 @@ step is a narrowly scoped manual review, not more broad scanning. Workspace
 remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
 outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
-**Status (2026-12-29): BATCH PARTIALLY EXECUTED — 1 of 6 requests sent;
-AWAITING FRESH EXPLICIT APPROVAL to resume the remaining 5 requests.**
-`vuln-analyzer` PASSed local scope checks for all 4 hosts and sent only item 1;
-it returned `301` to out-of-scope `https://shopify.dev/` (recorded, not
-followed), which triggered the approved stop condition and ended the batch with
-no retries. Results in runtime `scan/2026-12-29-endpoints/`; 0 candidates.
-Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
-`developers.shopify.com` and `help.shop.app` (2 of the 12 live production
-hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
-roots that were not live in the 2026-12-27 active recon). All hosts re-verified
-against `scope-domains.txt`. Resume request = items 2–4 only (5 requests), same
-limits/stop conditions, with fresh explicit user approval.
+**Status (2026-12-31): RESUME APPROVED — DELEGATED to `vuln-analyzer` for the
+remaining 5 requests (items 2–4: api.shopify.com `/graphql` GET+HEAD,
+help.shop.app stats/view.json, shopifyinbox.com 2× `.well-known`); results
+pending in runtime `scan/2026-12-29-endpoints/`.** 2026-12-29 run: 1 of 6
+requests sent — item 1 returned `301` to out-of-scope `https://shopify.dev/`
+(recorded, not followed), which triggered the approved stop condition and ended
+that run with no retries. Exact batch = 6 requests (5 GET + 1 HEAD) on 4
+allowlisted hosts: `developers.shopify.com` and `help.shop.app` (2 of the 12
+live production hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated
+allowlisted roots not live in the 2026-12-27 active recon). All hosts re-verified
+against `scope-domains.txt`. **Resume amendment (approved): an item's
+out-of-scope redirect is recorded, not followed, and the batch continues to the
+next approved item; batch-abort stays 429/challenge/5xx/timeout/sensitive
+data.**
 
 Proposed first approval batch (≤10–15 read-only unauthenticated GET/HEAD
 requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
@@ -290,3 +293,8 @@ Use a fresh `bounty-lead` session with a short prompt:
   2–4) NOT sent; 0 candidates; no `vulns/` file. Artifacts runtime
   `scan/2026-12-29-endpoints/` (mode 600). Resuming items 2–4 needs fresh
   explicit user approval.
+- 2026-12-31 (resume approved): User replied "Go ahead and continue" —
+  explicit approval to resume the remaining 5 requests (items 2–4) with
+  per-item out-of-scope redirect handling (record, don't follow, continue;
+  batch-abort unchanged). Lead delegated the bounded resume to `vuln-analyzer`
+  in the same session; results pending in runtime `scan/2026-12-29-endpoints/`.
