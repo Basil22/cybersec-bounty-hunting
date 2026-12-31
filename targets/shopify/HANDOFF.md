@@ -212,9 +212,10 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
   cookie jar saved locally at `~/.config/bugbounty/shopify-staff-cookies.txt`
   (mode 600; Netscape format converted locally from browser table export; 4
   `.shopify.com` cookies: `_merchant_analytics`, `_merchant_essential`,
-  `_shopify_s`, `_shopify_y`; values never printed/committed). Not yet used;
-  first read-only staff-session verification GET awaits fresh explicit
-  approval. Note `_shopify_s` expires 2026-12-31T08:26:04Z.
+  `_shopify_s`, `_shopify_y`; values never printed/committed). First read-only
+  staff-session verification GET approved by user 2026-12-31 and delegated to
+  `vuln-analyzer` (result pending in runtime `scan/2026-12-31-staff-admin/`;
+  `_shopify_s` expires 2026-12-31T08:26:04Z).
 - Any PoC/validation: none; no `vulns/` candidates.
 - Optional passive monitor retry for the 8 roots skipped by crt.sh 502
   (auto-allowed).
@@ -237,9 +238,10 @@ req 06 (`security.txt`) NOT sent. Results in runtime
 `scan/2026-12-29-endpoints/`. **Follow-up: `shopifyinbox.com` TLS/DNS
 characterization completed 2026-12-31 (6/6 ops, 0 candidates; see below).
 Authenticated admin track unblocked 2026-12-31: limited staff account (`Home`
-custom role only) created and staff cookie jar saved locally (mode 600);
-first read-only staff-session verification GET awaits fresh explicit
-approval.**
+custom role only) created and staff cookie jar saved locally (mode 600).
+First read-only staff-session verification GET approved by user 2026-12-31
+and delegated to `vuln-analyzer` (result pending; `_shopify_s` expires
+08:26:04Z).**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -440,3 +442,9 @@ Use a fresh `bounty-lead` session with a short prompt:
   demonstrated; no `vulns/` file. Artifacts runtime
   `scan/2026-12-31-shopifyinbox-tls/` (mode 600). Human follow-up only:
   confirm ownership/stale scope with program if still listed.
+- 2026-12-31 (staff verification approved): User replied "Go for it!" —
+  explicit approval for exactly one read-only `GET
+  https://admin.shopify.com/store/basil022-research` with the local staff
+  cookie jar (no redirect follow, no retries, 20s timeout, stop on
+  429/challenge/5xx/timeout/sensitive data). Lead delegated to
+  `vuln-analyzer`; outputs runtime `scan/2026-12-31-staff-admin/` (mode 600).
