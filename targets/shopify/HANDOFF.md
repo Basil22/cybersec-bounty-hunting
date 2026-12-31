@@ -212,10 +212,13 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
   cookie jar saved locally at `~/.config/bugbounty/shopify-staff-cookies.txt`
   (mode 600; Netscape format converted locally from browser table export; 4
   `.shopify.com` cookies: `_merchant_analytics`, `_merchant_essential`,
-  `_shopify_s`, `_shopify_y`; values never printed/committed). First read-only
-  staff-session verification GET approved by user 2026-12-31 and delegated to
-  `vuln-analyzer` (result pending in runtime `scan/2026-12-31-staff-admin/`;
-  `_shopify_s` expires 2026-12-31T08:26:04Z).
+  `_shopify_s`, `_shopify_y`; values never printed/committed). Staff-session
+  verification GET succeeded 2026-12-31: `200` authenticated admin shell for
+  `basil022-research`, store handle present, staff/non-owner identity
+  (`isShopifyStaff:false`), no Settings nav markers in static HTML; 0
+  candidates. Artifacts runtime `scan/2026-12-31-staff-admin/` (mode 600).
+  `_shopify_s` expires 2026-12-31T08:26:04Z — fresh staff cookie export needed
+  before the next authenticated batch.
 - Any PoC/validation: none; no `vulns/` candidates.
 - Optional passive monitor retry for the 8 roots skipped by crt.sh 502
   (auto-allowed).
@@ -340,11 +343,14 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
      (mode 600; Netscape format converted locally from the browser table
      export; 4 `.shopify.com` cookies; values never printed/committed). `_shopify_s`
      expires 2026-12-31T08:26:04Z (re-export if expired).
-   - APPROVED 2026-12-31 ("Go for it!") and delegated to `vuln-analyzer`: one
-     read-only verification GET to `https://admin.shopify.com/store/basil022-research`
-     with staff jar (no redirects, no retries); results pending in runtime
-     `scan/2026-12-31-staff-admin/`. Then propose a bounded read-only
-     permission-boundary page walk limited to own store / approved paths.
+   - DONE 2026-12-31: staff-session verification GET → `200` admin shell,
+     store handle present, staff/non-owner identity, no Settings markers;
+     0 candidates; artifacts runtime `scan/2026-12-31-staff-admin/` (mode 600).
+   - NEXT: user re-exports fresh staff cookies (current `_shopify_s` expires
+     08:26:04Z), then approve/run a bounded read-only permission-boundary
+     page walk limited to `admin.shopify.com/store/basil022-research` (own
+     store paths only; review Settings / Payment settings / Themes / buyer
+     PII access; use a browser or read-only GETs; no mutations).
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
@@ -462,3 +468,19 @@ Use a fresh `bounty-lead` session with a short prompt:
   `isShopifyStaff:false`; no Settings nav/permission markers in static HTML
   (SPA caveat; no JS/API fetched). No stop trigger; 0 candidates; no `vulns/`
   file. Artifacts runtime `scan/2026-12-31-staff-admin/` (mode 600).
+- 2026-12-31 (fresh staff cookies + permission-boundary walk approved):
+  User re-exported staff cookies to Downloads (3 `.shopify.com` cookies:
+  `_merchant_analytics`, `_merchant_essential` fresh values, `_shopify_y`
+  same as prior, none expired); Lead converted/secured to
+  `~/.config/bugbounty/shopify-staff-cookies.txt` (mode 600, Downloads copy
+  removed). User approved ("Continue with the next step. GO!") a bounded
+  read-only permission-boundary page walk via Playwright headless Chromium:
+  9 direct page loads on `admin.shopify.com/store/basil022-research` (home,
+  settings, settings/payments, online_store/themes, settings/domains,
+  settings/users, customers, orders, products), sequential, >=2s apart, 25s
+  timeout, no clicks/typing/state changes; main-frame locked to the store
+  path; subrequests allowed only to admin.shopify.com / *.shopify.com /
+  *.shopifycdn.com / *.shopifysvc.com / *.shopifycloud.com; stop on
+  429/challenge/5xx/timeout/sensitive data. Delegated to `vuln-analyzer`;
+  raw artifacts runtime `scan/2026-12-31-staff-permwalk/` (mode 600/700).
+  Result pending.
