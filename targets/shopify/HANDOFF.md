@@ -56,16 +56,17 @@ Stage: automated coverage complete for the 12 curated production hosts:
 baseline manual checks (0 hits), critical/high nuclei per-host batches
 (0 hits, ~4h38m), and header recheck (best-practice header observations only,
 no impact). Passive monitor refreshed 2026-12-29. Next manual endpoint batch
-deferred to a fresh session and still requires explicit approval there. **On
-2026-12-29 the user approved the 4-item read-only GET/HEAD batch (6 requests
-total). 4 of 6 requests have now been sent across two approved runs: item 1
-(`developers.shopify.com`) returned 301 to out-of-scope `https://shopify.dev/`;
-the 2026-12-31 resume sent `api.shopify.com` `/graphql` GET+HEAD → 404 generic
-"Store unavailable" page, and `help.shop.app` article stats → 403 Cloudflare
-challenge (`cf-mitigated: challenge`), which triggered the approved batch-abort
-stop condition. The last 2 requests (`shopifyinbox.com` 2× `.well-known`) were
-NOT sent; on 2026-12-31 the user approved them and they were delegated to
-`vuln-analyzer` (results pending).**
+deferred to a fresh session and still requires explicit approval there. **The
+4-item read-only GET/HEAD batch (6 requests total) is now closed: 5 of 6
+requests attempted, 4 HTTP responses, 0 candidates. Req 01
+(`developers.shopify.com`) → 301 to out-of-scope `https://shopify.dev/`;
+req 02–03 `api.shopify.com/graphql` GET+HEAD → 404 generic "Store unavailable";
+req 04 help.shop.app article stats → 403 Cloudflare challenge
+(`cf-mitigated: challenge`); req 05
+`shopifyinbox.com/.well-known/openid-configuration` → `curl` exit 60 TLS
+hostname mismatch (no HTTP response); req 06 (`/.well-known/security.txt`) not
+sent. New observation: `shopifyinbox.com` TLS cert mismatch (last CT certs
+issued 2026-02-03, expired 2026-05-04) — characterization pending approval.**
 No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
 `lead → validated → poc_ready → reported` none reached.
 
@@ -165,6 +166,19 @@ No confirmed findings; no `vulns/vulns-*.json` exists yet; lifecycle
   openid-configuration`, `/.well-known/security.txt`) NOT sent. 0 candidates;
   no `vulns/` file. Artifacts updated in runtime
   `scan/2026-12-29-endpoints/` (mode 600).
+- Final endpoint batch segment 2026-12-31 (req 05 of 6 attempted): scope check
+  PASS for `shopifyinbox.com`; `GET https://shopifyinbox.com/.well-known/openid-configuration`
+  failed during TLS validation — `curl` exit 60, `SSL: no alternative
+  certificate subject name matches target hostname 'shopifyinbox.com'`, HTTP
+  status 000 (no response), empty raw headers/body files retained. Approved
+  batch-abort stop condition (timeout/network error) fired; no retry; req 06
+  (`/.well-known/security.txt`) NOT sent. Overall batch: 5 of 6 attempted, 4
+  HTTP responses (req 01–04), 1 TLS failure (req 05), 1 not attempted (req 06);
+  0 candidates; no `vulns/` file. Local passive CT review: `shopifyinbox.com`
+  has 208 CT entries; latest issued 2026-02-03 (GTS WE1/WR1; SAN
+  `shopifyinbox.com` / `www.shopifyinbox.com`), expired 2026-05-04; older
+  certs used CN `inbox.shopify.com` / `inbox-web-client-host.shopifycloud.com`.
+  Host was not live in 2026-12-27 recon. Observation only — not a candidate.
 - Local recon endpoint review (passive, no network) noted future
   approval-gated manual endpoints: `developers.shopify.com/services/find_subdomain.json`,
   `api.shopify.com/graphql` + `/auth/*` scope URLs, `help.shopify.com` /
@@ -193,18 +207,18 @@ step is a narrowly scoped manual review, not more broad scanning. Workspace
 remains `~/bugbounty/targets/shopify/state/analyzer-prod-workspace/target/`;
 outputs are in runtime `scan/2026-12-29-hdr` and `scan/2026-12-29-n01..n12`.
 
-**Status (2026-12-31): BATCH PARTIALLY EXECUTED — 4 of 6 requests sent;
-FINAL 2 REQUESTS APPROVED AND DELEGATED to `vuln-analyzer`; results pending.**
-2026-12-29 run: 1 of 6 (item 1 → `301` to out-of-scope `https://shopify.dev/`,
-recorded, not followed). 2026-12-31 approved resume sent 3 of 5: GET+HEAD
-`api.shopify.com/graphql` → `404` ("Store unavailable" HTML, no redirect);
-GET help.shop.app article stats → `403` Cloudflare challenge
-(`cf-mitigated: challenge`), which triggered the approved batch-abort stop
-condition (no retries; items 05–06 not sent). Final 2 (`GET
-https://shopifyinbox.com/.well-known/openid-configuration` and `GET
-https://shopifyinbox.com/.well-known/security.txt`) approved by user
-2026-12-31 and delegated (`vuln-analyzer`); results pending in runtime
-`scan/2026-12-29-endpoints/`. 0 candidates so far.
+**Status (2026-12-31): BATCH CLOSED AS APPROVED — 5 of 6 requests attempted,
+4 HTTP responses, 0 candidates.** Req 01 (`developers.shopify.com` → `301`
+out-of-scope `https://shopify.dev/`, not followed); req 02–03
+`api.shopify.com/graphql` GET+HEAD → `404` "Store unavailable" HTML; req 04
+help.shop.app article stats → `403` Cloudflare challenge; req 05
+`shopifyinbox.com/.well-known/openid-configuration` → `curl` exit 60 TLS
+hostname mismatch (`SSL: no alternative certificate subject name matches
+target hostname 'shopifyinbox.com'`), no HTTP response, stop condition fired;
+req 06 (`security.txt`) NOT sent. Results in runtime
+`scan/2026-12-29-endpoints/`. **Next: proposed bounded TLS/DNS
+characterization of `shopifyinbox.com` (needs fresh explicit approval; see
+below).**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -229,10 +243,11 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
    Zendesk-backed (still listed in policy scope; confirm third-party-backed
    eligibility before reporting).
 4. `GET https://shopifyinbox.com/.well-known/openid-configuration` and
-   `/.well-known/security.txt` — APPROVED 2026-12-31, DELEGATED (results
-   pending; two requests, non-core medium scope). Earlier NOT SENT during the
-   first two runs (batch aborted at item 1, then at item 3's host).
-   (`shopifyinbox.com` was not live in 2026-12-27 recon.)
+   `/.well-known/security.txt` — PARTIAL 2026-12-31: first request → `curl`
+   exit 60 TLS hostname mismatch (no HTTP response); batch aborted; second
+   request (`/.well-known/security.txt`) NOT sent. Two requests, non-core
+   medium scope; see TLS/DNS follow-up below. (`shopifyinbox.com` was not live
+   in 2026-12-27 recon.)
 - Not in first batch: archived `accounts.shopify.com` state/verify tokens,
   `shopify.plus` third-party org paths, authenticated store/admin requests,
   staging/dev hosts.
@@ -243,16 +258,38 @@ requests total, ~1 req/s, no cookies/auth, no POST, no custom payloads, stop on
   Lead delegates. Any candidate stays `lead`, `verified: false` until approved
   validation.
 
+### Proposed next approval — `shopifyinbox.com` TLS/DNS characterization (read-only)
+Observation: HTTPS to `shopifyinbox.com` fails TLS validation because the
+presented certificate has no SAN matching `shopifyinbox.com`; local CT history
+shows last issuance 2026-02-03 (expiry 2026-05-04). This may simply be a
+retired property — no security impact is established and it is not yet a
+candidate. Bounded characterization proposed (≤6 network operations total,
+~1/s, unauthenticated, no POST, no redirects followed; stop on
+timeout/429/5xx/challenge/sensitive data):
+1. DNS for `shopifyinbox.com` only: `dig +short shopifyinbox.com A`, `AAAA`,
+   `CNAME` (3 lookup queries; no subdomains — `www.shopifyinbox.com` is NOT in
+   `scope-domains.txt` and must not be touched).
+2. One TLS handshake capture: `openssl s_client -connect shopifyinbox.com:443
+   -servername shopifyinbox.com -showcerts` (timeout 15s) — parse subject,
+   issuer, SANs, validity, serial; no HTTP request.
+3. One plain-HTTP request: `GET http://shopifyinbox.com/` (`curl`, no `-L`,
+   `--max-time 15`) — record status/Location/server headers.
+4. One HTTPS `HEAD` with certificate verification disabled (`curl -k -I`,
+   `--max-time 15`) to read response headers only (no body download).
+On approval delegate to `vuln-analyzer`; any candidate stays `lead`,
+`verified: false`; no vulnerability claims without evidence.
+
 ## Queued Work After Analyzer
 1. Automated analyzer coverage on the 12 production hosts is complete (manual
    baseline pass, critical/high nuclei per-host batches, header recheck):
-   0 candidates. Follow-up manual endpoint batch partially executed across
-   2026-12-29 and 2026-12-31 (4 of 6 requests sent; stopped on approved
-   out-of-scope-redirect then Cloudflare-challenge stop conditions; last 2
-   requests — `shopifyinbox.com` `.well-known` ×2 — await fresh explicit
-   approval — see Next Action); if a candidate emerges, request
-   `finding-validator` reproduction/PoC approval. Never treat scanner output as
-   verified.
+   0 candidates. Follow-up manual endpoint batch closed 2026-12-31: 5 of 6
+   requests attempted, 4 HTTP responses, 0 candidates; stopped on approved
+   redirect/challenge/TLS-error stop conditions. New observation:
+   `shopifyinbox.com` TLS hostname mismatch (last CT cert 2026-02-03, expired
+   2026-05-04) — bounded TLS/DNS characterization proposed in Next Action,
+   awaiting fresh explicit approval. If a candidate emerges, request
+   `finding-validator` reproduction/PoC approval. Never treat scanner output
+   as verified.
 2. Passive monitor refresh completed 2026-12-29 (879 new subdomains recorded,
    0 high CVEs, DNS baseline). Optional passive retry of the 8 roots skipped by
    crt.sh HTTP 502 is auto-allowed.
@@ -336,3 +373,11 @@ Use a fresh `bounty-lead` session with a short prompt:
   `.well-known/openid-configuration` + `.well-known/security.txt`). Lead
   delegated them to `vuln-analyzer` in the same session with the same limits
   and stop conditions; results pending in runtime `scan/2026-12-29-endpoints/`.
+- 2026-12-31 (final segment): `vuln-analyzer` scope check PASS for
+  `shopifyinbox.com`; req 05 `GET /.well-known/openid-configuration` failed at
+  TLS validation (`curl` exit 60, no SAN matching `shopifyinbox.com`, HTTP 000,
+  empty raw files). Batch-abort stop condition fired; no retry; req 06
+  `/.well-known/security.txt` NOT sent. Batch closed: 5 of 6 attempted, 4 HTTP
+  responses, 0 candidates, no `vulns/` file. Local passive CT review: 208 CT
+  entries, latest certs 2026-02-03→2026-05-04. Proposed TLS/DNS
+  characterization of `shopifyinbox.com` awaits fresh approval.

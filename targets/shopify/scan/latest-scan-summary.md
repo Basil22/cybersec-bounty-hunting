@@ -176,7 +176,7 @@ without resolving the Cloudflare challenge.
 - **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-29-endpoints/`
   (`scope_check.txt`, `requests.txt`, `raw/`, `summary.md`; mode 600).
 
-### Results (4 of 6 requests sent)
+### Results (5 of 6 requests attempted; 4 HTTP responses)
 - Item 1 (2026-12-29): `GET https://developers.shopify.com/services/find_subdomain.json`
   → `301` `Location: https://shopify.dev/` (out-of-scope; recorded, not
   followed; initial run stopped on the approved out-of-scope-redirect stop
@@ -187,10 +187,19 @@ without resolving the Cloudflare challenge.
   → `403` Cloudflare challenge (`cf-mitigated: challenge`; generic "Verifying
   your connection..." page, no application response). Batch-abort stop
   condition triggered; no retries.
-- Item 4 (NOT SENT): `GET https://shopifyinbox.com/.well-known/openid-configuration`
-  and `GET https://shopifyinbox.com/.well-known/security.txt` — pending fresh
-  explicit approval.
+- Item 4 (2026-12-31, partial): `GET https://shopifyinbox.com/.well-known/openid-configuration`
+  → `curl` exit 60, TLS hostname mismatch (`SSL: no alternative certificate
+  subject name matches target hostname 'shopifyinbox.com'`), no HTTP response
+  (empty raw files); batch-abort stop condition fired; `GET
+  /.well-known/security.txt` NOT sent. Local passive CT history:
+  `shopifyinbox.com` has 208 entries; latest certs issued 2026-02-03, expired
+  2026-05-04 (GTS WE1/WR1; older CNs `inbox.shopify.com` /
+  `inbox-web-client-host.shopifycloud.com`). Observation only — not a
+  candidate; TLS/DNS characterization proposed in `HANDOFF.md`.
 
 ### Outcome
 - No vulnerability candidates; no `vulns/vulns-*.json` created.
 - No 429/5xx/timeout/sensitive data observed; no redirects followed.
+- Batch closed 2026-12-31: 6 requests approved (4 items), 5 attempted, 4 HTTP
+  responses, 1 TLS failure (item 4 first request), 1 not attempted (item 4
+  second request). `shopifyinbox.com` TLS mismatch recorded for follow-up.
