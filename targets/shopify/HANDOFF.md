@@ -249,8 +249,11 @@ runtime `scan/2026-12-31-staff-admin/`). First permission-boundary page walk
 0 stop triggers, 0 candidates — but content areas were still loading at the
 ~2s capture (settings/payments/themes/domains/orders/products blank;
 `/settings/users` 404; `/customers` requesting an `ineligible404` asset).
-Next: approval for a longer-settle re-run of the same 9 pages to capture
-the rendered content / permission-gate state.**
+The longer-settle re-run completed: Settings opened Organization > Users
+showing only the signed-in staff account; human confirmed this is expected
+UI behavior — `FIND-2026-12-31-001` closed as expected (not a vulnerability);
+0 open candidates. Next: approval for an expanded Home-only staff
+permission-boundary sweep of the remaining Settings/admin routes.**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -354,11 +357,15 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
      `/customers` requesting an `ineligible404` illustration asset).
      Artifacts runtime `scan/2026-12-31-staff-permwalk/` (mode 600/700).
      Inconclusive on the permission boundary.
-   - NEXT: approval for a longer-settle re-run of the same 9 pages (wait for
-     rendered content / network idle up to ~20s per page, no clicks) to
-     capture whether Settings / Payments / Themes / Domains / Customers /
-     Orders / Products render data or permission-denied gates; own store
-     paths only; no mutations.
+   - DONE 2026-12-31: longer-settle re-run completed 9/9. Settings opened
+     Organization > Users showing only the signed-in staff account; human
+     confirmed 2027-01-01 this is expected UI behavior. `FIND-2026-12-31-001`
+     closed as expected behavior (`triage_disposition: closed_expected_behavior`
+     in runtime `vulns/vulns-2026-12-31.json`); do not submit.
+   - NEXT (approval pending): expanded Home-only staff permission-boundary
+     sweep — discover same-store nav routes from the rendered Settings page,
+     then load remaining Settings/admin routes (up to 20) with long settle and
+     the same guardrails; candidate if any restricted area renders real data.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
@@ -518,4 +525,16 @@ Use a fresh `bounty-lead` session with a short prompt:
   no clicks/typing/forms/API calls; stop on 429/challenge/5xx/nav error/
   login redirect/unexpected sensitive data). Delegated to `vuln-analyzer`;
   output runtime `scan/2026-12-31-staff-permwalk-long/` (mode 600/700).
-  Result pending.
+  Completed 9/9. Payments, Domains, Customers, Orders, and Products showed
+  permission-denied messages. Themes remained blank with two subrequests
+  blocked; the direct Users path showed an in-app 404. Settings opened the
+  Organization Users view with one row matching the authenticated account.
+  No other user's data, buyer PII, or elevated capability was demonstrated.
+- 2027-01-01 (lead closed; next deep dive proposed): User confirmed the
+  Organization Users page (self-only row) is expected UI behavior.
+  `FIND-2026-12-31-001` marked `triage_disposition: closed_expected_behavior`
+  in runtime `vulns/vulns-2026-12-31.json`; 0 open candidates. Proposed next:
+  expanded Home-only staff permission-boundary sweep of the remaining Settings
+  and admin routes (discover exact same-store nav hrefs from the rendered
+  Settings page, then direct-load up to 20 routes sequentially with the same
+  long-settle/guardrail/stop rules). Awaiting explicit approval.

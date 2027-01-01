@@ -278,8 +278,15 @@ without resolving the Cloudflare challenge.
   no PII/data rendered, no sensitive-area 2xx API data observed.
   **0 candidates**; no `vulns/` file. Capture limitation recorded; batch is
   inconclusive on the permission boundary (SPA data still pending).
-- **Next:** approval for a longer-settle re-run of the same 9 pages (wait for
-  rendered content / network idle up to ~20s per page) to capture the
-  rendered content or permission-gate state.
+- **Follow-up:** the longer-settle re-run completed 9/9. Payments, Domains,
+  Customers, Orders, and Products explicitly denied access. Themes remained
+  blank with two subrequests blocked; the direct Users path showed an in-app
+  404. Settings opened Organization Users and displayed only the signed-in
+  staff account. HTTP 200 responses did not establish disclosure because
+  response bodies were not captured. `FIND-2026-12-31-001` closed 2027-01-01 as
+  expected UI behavior (human-confirmed); not a vulnerability, not
+  submission-ready, 0 open candidates. Follow-up evidence is in runtime
+  `scan/2026-12-31-staff-permwalk-long/`. Next: expanded permission-boundary
+  sweep of remaining Settings/admin routes (approval pending).
 - **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-staff-permwalk/`
   (mode 600; dir 700).
