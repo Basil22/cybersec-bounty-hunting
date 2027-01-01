@@ -362,10 +362,12 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
      confirmed 2027-01-01 this is expected UI behavior. `FIND-2026-12-31-001`
      closed as expected behavior (`triage_disposition: closed_expected_behavior`
      in runtime `vulns/vulns-2026-12-31.json`); do not submit.
-   - NEXT (approval pending): expanded Home-only staff permission-boundary
-     sweep — discover same-store nav routes from the rendered Settings page,
-     then load remaining Settings/admin routes (up to 20) with long settle and
-     the same guardrails; candidate if any restricted area renders real data.
+   - IN PROGRESS (approved 2027-01-01, delegated to `vuln-analyzer`):
+     expanded Home-only staff permission-boundary sweep — discover same-store
+     nav routes from the rendered Settings page, then load up to 20 remaining
+     Settings/admin routes with long settle and the same guardrails;
+     candidate if any restricted area renders real data. Output runtime
+     `scan/2027-01-01-staff-route-sweep/` (mode 600/700).
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
