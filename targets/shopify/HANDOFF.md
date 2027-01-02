@@ -254,9 +254,9 @@ showing only the signed-in staff account; human confirmed this is expected
 UI behavior — `FIND-2026-12-31-001` closed as expected (not a vulnerability);
 0 open candidates. Expanded route sweep 2027-01-02 (1 discovery + 20 routes):
 all 20 restricted admin routes returned explicit permission-denied pages; 0 new
-candidates. Next: approval for the remaining Settings sections (General, Plan,
-Billing, Checkout, Customer accounts, Shipping, Taxes, Locations, Markets,
-Apps, Sales channels) + 4 unselected discovered routes (rollouts/analytics).**
+candidates. Settings-section sweep (≤16 routes: general/plan/billing/checkout/
+customer_accounts/shipping/taxes/locations/markets/apps/notifications/policies
++ rollouts/analytics) approved 2027-01-02 and delegated; result pending.**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -376,11 +376,16 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
      Settings section links (General/Plan/Billing/Checkout/Customer accounts/
      Shipping/Taxes/Locations/Markets/Apps/Sales channels) were not `<a href>`
      anchors and were not tested.
-   - NEXT (approval required): Settings-section sweep — direct-load the
-     untested settings sections above (≤16 routes, same guardrails/long settle;
-     discovery step to read settings-nav link targets from DOM) + the 4
-     unselected discovered routes. Also open: Themes retry needs explicit scope
-     OK for `online-store-web.shopifyapps.com`; Sidekick probe queued.
+   - IN PROGRESS (approved 2027-01-02, delegated to `vuln-analyzer`):
+     Settings-section sweep — Step A discovery load to read settings-nav route
+     attributes; Step B direct-load ≤16 routes (`/settings/general`, `/plan`,
+     `/billing`, `/checkout`, `/customer_accounts`, `/shipping`, `/taxes`,
+     `/locations`, `/markets`, `/apps`, `/notifications`, `/policies`,
+     `/rollouts`, `/analytics`, `/analytics/reports`, `/analytics/live`) with
+     long settle and same guardrails; candidate if any renders real data.
+     Output runtime `scan/2027-01-02-settings-sweep/` (mode 600/700). Still
+     open: Themes retry needs explicit scope OK for
+     `online-store-web.shopifyapps.com`; Sidekick probe queued.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
@@ -573,3 +578,17 @@ Use a fresh `bounty-lead` session with a short prompt:
   runtime `scan/2027-01-01-staff-route-sweep/` (mode 600/700). Next: approval
   for Settings-section sweep + 4 unselected routes; Themes retry needs scope
   OK for online-store-web.shopifyapps.com; Sidekick probe queued.
+- 2027-01-02 (Settings-section sweep approved + delegated): User replied
+  "Continue" — explicit approval for the Settings-section sweep: Step A
+  discovery load on `/settings/organization-account` to extract settings-nav
+  labels + route-valued attributes (no clicks); Step B direct-load <=16 routes
+  (`/settings/general`, `/plan`, `/billing`, `/checkout`, `/customer_accounts`,
+  `/shipping`, `/taxes`, `/locations`, `/markets`, `/apps`, `/notifications`,
+  `/policies`, `/rollouts`, `/analytics`, `/analytics/reports`,
+  `/analytics/live`), sequential, >=3s apart, 25s nav timeout, <=20s settle;
+  same store-path lock and Shopify-first-party subresource guardrails; no
+  clicks/typing/forms/API calls; stop on 429/challenge/5xx/nav error/login
+  redirect/unexpected sensitive data. Delegated to `vuln-analyzer`; output
+  runtime `scan/2027-01-02-settings-sweep/`. Result pending. User also asked
+  whether any money-making findings exist — answered: none yet (0 confirmed,
+  0 open leads).
