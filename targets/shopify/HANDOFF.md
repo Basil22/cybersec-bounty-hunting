@@ -252,8 +252,11 @@ runtime `scan/2026-12-31-staff-admin/`). First permission-boundary page walk
 The longer-settle re-run completed: Settings opened Organization > Users
 showing only the signed-in staff account; human confirmed this is expected
 UI behavior — `FIND-2026-12-31-001` closed as expected (not a vulnerability);
-0 open candidates. Next: approval for an expanded Home-only staff
-permission-boundary sweep of the remaining Settings/admin routes.**
+0 open candidates. Expanded route sweep 2027-01-02 (1 discovery + 20 routes):
+all 20 restricted admin routes returned explicit permission-denied pages; 0 new
+candidates. Next: approval for the remaining Settings sections (General, Plan,
+Billing, Checkout, Customer accounts, Shipping, Taxes, Locations, Markets,
+Apps, Sales channels) + 4 unselected discovered routes (rollouts/analytics).**
 Exact batch = 6 requests (5 GET + 1 HEAD) on 4 allowlisted hosts:
 `developers.shopify.com` and `help.shop.app` (2 of the 12 live production
 hosts) plus `api.shopify.com` and `shopifyinbox.com` (2 curated allowlisted
@@ -362,12 +365,22 @@ scope. No further agent requests on `shopifyinbox.com` without new approval.
      confirmed 2027-01-01 this is expected UI behavior. `FIND-2026-12-31-001`
      closed as expected behavior (`triage_disposition: closed_expected_behavior`
      in runtime `vulns/vulns-2026-12-31.json`); do not submit.
-   - IN PROGRESS (approved 2027-01-01, delegated to `vuln-analyzer`):
-     expanded Home-only staff permission-boundary sweep — discover same-store
-     nav routes from the rendered Settings page, then load up to 20 remaining
-     Settings/admin routes with long settle and the same guardrails;
-     candidate if any restricted area renders real data. Output runtime
-     `scan/2027-01-01-staff-route-sweep/` (mode 600/700).
+   - DONE 2027-01-02: expanded route sweep (1 discovery load + 20 selected
+     discovered routes, sequential, long settle) — all 20 restricted top-level
+     admin routes returned explicit permission-denied pages; no data rendered,
+     0 blocked requests, no stop triggers, 0 new candidates. Discovery
+     re-corroborated the own-account Users page only (existing closed lead).
+     Artifacts runtime `scan/2027-01-01-staff-route-sweep/` (mode 600/700).
+     5 discovered routes not selected (cap): `/rollouts`, `/analytics`,
+     `/analytics/reports`, `/analytics/live`, `/settings/organization-account/<id>`.
+     Settings section links (General/Plan/Billing/Checkout/Customer accounts/
+     Shipping/Taxes/Locations/Markets/Apps/Sales channels) were not `<a href>`
+     anchors and were not tested.
+   - NEXT (approval required): Settings-section sweep — direct-load the
+     untested settings sections above (≤16 routes, same guardrails/long settle;
+     discovery step to read settings-nav link targets from DOM) + the 4
+     unselected discovered routes. Also open: Themes retry needs explicit scope
+     OK for `online-store-web.shopifyapps.com`; Sidekick probe queued.
 4. If a validated finding emerges: ask approval for `finding-validator` safe PoC,
    then `report-writer` internal draft; human submits manually.
 
@@ -540,3 +553,23 @@ Use a fresh `bounty-lead` session with a short prompt:
   and admin routes (discover exact same-store nav hrefs from the rendered
   Settings page, then direct-load up to 20 routes sequentially with the same
   long-settle/guardrail/stop rules). Awaiting explicit approval.
+- 2027-01-02 (expanded route sweep result): `vuln-analyzer` completed 21/21
+  pages (1 discovery + 20 routes), sequential with >=3s spacing and long
+  settle; scope + cookie pre-flight PASS; no stop triggers (no 429/challenge/
+  5xx/timeout/login redirect). Discovery on `/settings/organization-account`
+  extracted 36 anchors -> 25 eligible same-store paths -> 20 loaded (cap).
+  All 20 restricted routes (draft_orders, checkouts, collections,
+  products/inventory, purchase_orders, transfers, gift_cards,
+  customers/segments, companies, growth, growth/attribution, growth/autopilot,
+  growth/campaigns, discounts, content/files, content/metaobjects,
+  content/menus, content/articles, markets, catalogs) returned HTTP 200 with
+  explicit permission-denied content ("You need permission to view this
+  feature" / "doesn't have access to this page"); no restricted data, 0
+  blocked requests, 0 new candidates. Discovery page re-rendered the
+  own-account Users row only (existing closed lead; no new evidence of
+  disclosure). 5 discovered routes not loaded: /rollouts, /analytics,
+  /analytics/reports, /analytics/live, /settings/organization-account/<id>.
+  Settings section links were not anchors and remain untested. Artifacts
+  runtime `scan/2027-01-01-staff-route-sweep/` (mode 600/700). Next: approval
+  for Settings-section sweep + 4 unselected routes; Themes retry needs scope
+  OK for online-store-web.shopifyapps.com; Sidekick probe queued.

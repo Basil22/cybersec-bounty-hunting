@@ -290,3 +290,32 @@ without resolving the Cloudflare challenge.
   sweep of remaining Settings/admin routes (approval pending).
 - **Runtime output:** `~/bugbounty/targets/shopify/scan/2026-12-31-staff-permwalk/`
   (mode 600; dir 700).
+
+## Authenticated Staff Expanded Route Sweep (2027-01-01 batch; executed 2027-01-02)
+
+- **Approval:** route discovery load (1 page) at `/settings/organization-account`
+  + up to 20 discovered same-store admin routes, sequential, >=3s apart,
+  long settle (≤20s), same guardrails (main frame locked to
+  `admin.shopify.com/store/basil022-research`; Shopify first-party subrequests
+  only; no clicks/typing/forms/API calls).
+- **Result:** 21/21 pages completed; no stop triggers; 0 blocked requests.
+  Discovery found 25 eligible same-store paths, 20 loaded (cap). **All 20
+  restricted routes returned HTTP 200 with explicit permission-denied content**
+  ("You need permission to view this feature" / "doesn't have access to this
+  page"): draft orders, checkouts, collections, inventory, purchase orders,
+  transfers, gift cards, customer segments, companies, growth (+attribution/
+  autopilot/campaigns), discounts, content files/metaobjects/menus/articles,
+  markets, catalogs. No restricted data, rows, or sensitive-area data
+  endpoints; 0 new candidates (no `vulns-2027-01-01.json`). Discovery page
+  re-rendered the own-account Organization Users row only (existing closed
+  lead).
+- **Not tested:** Settings section links (General, Plan, Billing, Checkout,
+  Customer accounts, Shipping, Taxes, Locations, Markets, Apps, Sales
+  channels; sidebar items were not `<a href>` anchors) and 5 unselected
+  discovered routes (`/rollouts`, `/analytics`, `/analytics/reports`,
+  `/analytics/live`, `/settings/organization-account/<id>`).
+- **Next:** approval for Settings-section sweep + 4 unselected routes; Themes
+  retry needs explicit scope OK for `online-store-web.shopifyapps.com`;
+  Sidekick probe queued.
+- **Runtime output:** `~/bugbounty/targets/shopify/scan/2027-01-01-staff-route-sweep/`
+  (mode 600; dir 700).
